@@ -3,15 +3,37 @@
 import dynamic from "next/dynamic";
 import { useEffect, useRef, useState } from "react";
 import { useStore, type LightsMode, type Quality } from "@/lib/store";
-import { formatHour } from "@/lib/daylight";
+import { formatHour } from "@/lib/time";
 import Palette from "./Palette";
 import { PeopleSwitcher } from "./Together";
-import ShoppingList from "./ShoppingList";
-import { ShareDialog, SharedLinkBanner } from "./ShareDialog";
+import { SharedLinkBanner } from "./ShareDialog";
+import ErrorBoundary from "./ErrorBoundary";
 import Inspector from "./Inspector";
 import PlanView from "./PlanView";
 
-const View3D = dynamic(() => import("./View3D"), { ssr: false, loading: () => <Loading /> });
+const load3D = () => import("./View3D");
+const View3D = dynamic(load3D, { ssr: false, loading: () => <Loading /> });
+// Panels that open on demand ship in their own chunks.
+const ShoppingList = dynamic(() => import("./ShoppingList"), { ssr: false });
+const ShareDialog = dynamic(() => import("./ShareDialog").then((m) => m.ShareDialog), { ssr: false });
+
+function ThreeFallback({ error, retry }: { error: Error; retry: () => void }) {
+  const setView = useStore((s) => s.setView);
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-3 p-8 text-center text-sm text-stone-600">
+      <p className="text-base font-semibold text-stone-800">The 3D view couldn&apos;t start</p>
+      <p className="max-w-md">{/webgl/i.test(error.message) ? "This browser or device has WebGL turned off." : error.message}</p>
+      <div className="flex gap-2">
+        <button onClick={retry} className="rounded-lg bg-stone-900 px-3 py-1.5 text-white">
+          Try again
+        </button>
+        <button onClick={() => setView("2d")} className="rounded-lg border border-stone-200 px-3 py-1.5">
+          Back to the plan
+        </button>
+      </div>
+    </div>
+  );
+}
 
 function Loading() {
   return <div className="flex h-full items-center justify-center text-sm text-stone-500">Loading 3D…</div>;
@@ -155,6 +177,13 @@ export default function Editor() {
 
   useEffect(() => setHydrated(true), []);
 
+  // Fetch the 3D engine while the browser is idle, so the first switch to 3D is instant.
+  useEffect(() => {
+    const idle = window.requestIdleCallback ?? ((cb: () => void) => setTimeout(cb, 1500));
+    const id = idle(() => void load3D());
+    return () => (window.cancelIdleCallback ?? clearTimeout)(id as number);
+  }, []);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
@@ -216,7 +245,13 @@ export default function Editor() {
       <div className="flex min-h-0 flex-1">
         <Palette />
         <main className="relative min-w-0 flex-1">
-          {view === "2d" ? <PlanView /> : <View3D />}
+          {view === "2d" ? (
+            <PlanView />
+          ) : (
+            <ErrorBoundary fallback={(error, retry) => <ThreeFallback error={error} retry={retry} />}>
+              <View3D />
+            </ErrorBoundary>
+          )}
           {view !== "2d" && <SceneBar walk={view === "walk"} />}
           {view === "walk" && <WalkHint />}
         </main>

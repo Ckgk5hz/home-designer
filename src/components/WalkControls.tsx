@@ -156,7 +156,9 @@ export default function WalkControls({ rooms, start }: { rooms: Room[]; start: R
     };
   }, [gl, camera]);
 
-  useFrame((_, dt) => {
+  // Walking is continuous motion: keep frames coming while this view is open.
+  useFrame((state, dt) => {
+    state.invalidate();
     const k = keys.current;
     const speed = (k.has("shift") ? 3.5 : 1.8) * Math.min(dt, 0.05);
     const { yaw, pitch } = look.current;
