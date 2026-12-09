@@ -1,5 +1,6 @@
 "use client";
 
+import { TogetherSection } from "./Together";
 import { useState } from "react";
 import { MAT_LABEL, MAT_SWATCHES, furnitureById, materialChoices } from "@/lib/furniture";
 import { useStore } from "@/lib/store";
@@ -107,6 +108,8 @@ export default function ItemPanel({ item }: { item: Item }) {
           <p className="px-1 text-xs text-stone-500">{def?.category} · drag to move, R to rotate</p>
         </div>
       </div>
+
+      <TogetherSection targetId={item.id} />
 
       <div className="grid grid-cols-2 gap-1 rounded-lg bg-stone-100 p-1">
         {(["style", "size"] as const).map((t) => (

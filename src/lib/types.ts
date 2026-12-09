@@ -126,3 +126,21 @@ export interface Find {
   aspect: number;
   createdAt: number;
 }
+
+/** Someone designing the home: you, your partner, family. */
+export interface Person {
+  id: string;
+  name: string;
+  color: string;
+}
+
+export type Vote = "love" | "veto";
+
+/** A note left on a room, a piece of furniture or a find. */
+export interface Comment {
+  id: string;
+  targetId: string;
+  authorId: string;
+  text: string;
+  at: number;
+}

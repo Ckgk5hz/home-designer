@@ -8,7 +8,7 @@ import { useStore } from "@/lib/store";
 import { floorTexture } from "@/lib/textures";
 import type { Item, Opening, Room, RoomType, WallSide } from "@/lib/types";
 import { furnitureById } from "@/lib/furniture";
-import { roomAt } from "@/lib/placement";
+import { halfExtents, roomAt } from "@/lib/placement";
 import { useImageUrl } from "@/lib/imageStore";
 
 type Box = { x: number; y: number; w: number; h: number };
@@ -428,6 +428,7 @@ export default function PlanView() {
             </g>
           );
         })}
+      <Badges items={items} px={px} />
     </svg>
   );
 }
@@ -590,4 +591,55 @@ function OpeningSymbol({
 /** SVG arc sweep flag so the swing curves the right way for each wall. */
 function sweep(wall: WallSide) {
   return wall === "n" || wall === "e" ? 0 : 1;
+}
+
+/** Love, veto and note markers at the corner of each piece of furniture. */
+function Badges({ items, px }: { items: Item[]; px: number }) {
+  const votes = useStore((s) => s.votes);
+  const comments = useStore((s) => s.comments);
+  const people = useStore((s) => s.people);
+  const r = 8 * px;
+  return (
+    <g pointerEvents="none">
+      {items.map((it) => {
+        const v = votes[it.id] ?? {};
+        const lovers = people.filter((p) => v[p.id] === "love");
+        const veto = people.some((p) => v[p.id] === "veto");
+        const notes = comments.filter((c) => c.targetId === it.id).length;
+        if (!lovers.length && !veto && !notes) return null;
+        const { hx, hy } = halfExtents(it.w, it.d, it.rot);
+        const x = it.x + hx;
+        const y = it.y - hy;
+        const marks: { fill: string; text: string }[] = [];
+        if (veto) marks.push({ fill: "#dc2626", text: "✕" });
+        else if (lovers.length) marks.push({ fill: lovers.length === people.length ? "#db2777" : "#f472b6", text: lovers.length === people.length ? "♥♥" : "♥" });
+        if (notes) marks.push({ fill: "#292524", text: String(notes) });
+        return (
+          <g key={it.id}>
+            {veto && (
+              <rect
+                x={it.x - hx}
+                y={it.y - hy}
+                width={hx * 2}
+                height={hy * 2}
+                fill="#dc2626"
+                fillOpacity={0.12}
+                stroke="#dc2626"
+                strokeWidth={1.5 * px}
+                strokeDasharray={`${4 * px} ${3 * px}`}
+              />
+            )}
+            {marks.map((m, i) => (
+              <g key={i} transform={`translate(${x - i * r * 2.3} ${y})`}>
+                <circle r={r} fill={m.fill} stroke="#fff" strokeWidth={1.5 * px} />
+                <text y={r * 0.38} textAnchor="middle" fontSize={m.text.length > 1 ? r * 0.85 : r * 1.1} fill="#fff" fontWeight={700}>
+                  {m.text}
+                </text>
+              </g>
+            ))}
+          </g>
+        );
+      })}
+    </g>
+  );
 }
