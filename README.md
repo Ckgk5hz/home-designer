@@ -66,6 +66,15 @@ A web app for designing a home together: drag in rooms, style them, bring in rea
 - Windows have frames, glazing bars, a transom, inside sills, outside drip ledges and thin reflective glass; doors have casings on both faces, lined jambs, a panelled leaf and brass lever handles; open entries get casings
 - Painted skirting boards run along every wall; the home sits on a stone plinth in a lawn
 
+## Sculpted furniture
+
+- Every piece is modelled, not boxed: stuffed seat and back cushions with crowned tops, plump throw pillows, a diamond-tufted headboard with buttons, a duvet that drapes over the mattress with soft folds, a throw across the foot of the bed, bolsters gathered at the ends
+- Lathe-turned legs, pots, lamp bases, basins, a toilet bowl and a pedestal table; tapered mid-century legs; carved chowki and diwan legs
+- Shaker doors and drawer fronts with bar pulls, an undermount sink with a gooseneck tap, a glass hob with pan supports, chain-hung jhoola, ceiling fan with a turned motor housing and shaped blades
+- Real plants: monstera, bushy and spiky-leaved kinds with individual leaves and stems, merged into two draw calls each
+- Long-grain wood texture generated in the browser
+- **Showroom**: every piece has its own statically generated page with a studio 3D viewer (`/showroom`)
+
 ## Fast and installable
 
 - The first page load dropped from 310 kB to 138 kB of JavaScript: the 3D viewer, shopping list and share dialog load on demand, and the 3D view is prefetched while the browser is idle

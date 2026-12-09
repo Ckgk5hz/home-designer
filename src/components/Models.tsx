@@ -5,21 +5,23 @@ import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { partMaterial } from "@/lib/materials";
+import { arcPanel, blade, bolster, chain, curtainPanel, cushion, drape, foliage, hashString, lathe, slab, smoothProfile, taperedLeg, tube, tuftPoints, turnedLeg, type PlantKind } from "@/lib/shapes";
 import { useImageTexture } from "@/lib/useImageTexture";
 import { useLit } from "@/lib/useLit";
 import type { Item, PartMaterial } from "@/lib/types";
 
 /** The shared material for one part of a piece of furniture. `tint` lightens (+) or darkens (-) it. */
-export function M({ p, tint = 0, glow: glowProp = false }: { p: PartMaterial; tint?: number; glow?: boolean }) {
+export function M({ p, tint = 0, glow: glowProp = false, double = false }: { p: PartMaterial; tint?: number; glow?: boolean; double?: boolean }) {
   const lit = useLit();
   const print = useImageTexture(p.imageId, true);
-  const mat = useMemo(() => partMaterial(p, tint, glowProp && lit, print), [p, tint, glowProp, lit, print]);
+  const mat = useMemo(() => partMaterial(p, tint, glowProp && lit, print, double), [p, tint, glowProp, lit, print, double]);
   return <primitive object={mat} attach="material" />;
 }
 
 type V3 = [number, number, number];
 
 const SOFT = new Set(["fabric", "velvet", "leather"]);
+const isSoft = (m: PartMaterial) => SOFT.has(m.kind);
 const boxCache = new Map<string, THREE.BufferGeometry>();
 
 /**
@@ -65,48 +67,110 @@ function S({ p, r, m, scale, tint, glow }: { p: V3; r: number; m: PartMaterial; 
   );
 }
 
-const ROUND: V3 = [0, 0, Math.PI / 2];
-const ALONG_Z: V3 = [Math.PI / 2, 0, 0];
+/** Any sculpted shape from `shapes.ts`, with the shared part material. */
+function G({ geo, m, p = [0, 0, 0], rot, scale, tint, glow, double, cast = true }: { geo: THREE.BufferGeometry; m: PartMaterial; p?: V3; rot?: V3; scale?: V3; tint?: number; glow?: boolean; double?: boolean; cast?: boolean }) {
+  return (
+    <mesh geometry={geo} position={p} rotation={rot} scale={scale} castShadow={cast} receiveShadow>
+      <M p={m} tint={tint} glow={glow} double={double} />
+    </mesh>
+  );
+}
 
-function Legs({ W, D, h, m, inset = 0.06, r = 0.025, round = false }: { W: number; D: number; h: number; m: PartMaterial; inset?: number; r?: number; round?: boolean }) {
-  const xs = [-W / 2 + inset, W / 2 - inset];
-  const zs = [-D / 2 + inset, D / 2 - inset];
+const ROUND: V3 = [0, 0, Math.PI / 2];
+const DARK: PartMaterial = { kind: "lacquer", color: "#1b1b1b" };
+const STEEL: PartMaterial = { kind: "metal", color: "#c9cbcc" };
+
+const corners = (W: number, D: number, inset: number): [number, number][] => [
+  [-W / 2 + inset, -D / 2 + inset],
+  [W / 2 - inset, -D / 2 + inset],
+  [-W / 2 + inset, D / 2 - inset],
+  [W / 2 - inset, D / 2 - inset],
+];
+
+/** Tapered, turned legs with a small foot: what most real sofas, beds and tables stand on. */
+function Legs({ W, D, h, m, inset = 0.06, r = 0.022 }: { W: number; D: number; h: number; m: PartMaterial; inset?: number; r?: number }) {
+  const geo = taperedLeg(h, r, r * 0.62);
   return (
     <>
-      {xs.flatMap((x) =>
-        zs.map((z) =>
-          round ? <C key={`${x}${z}`} p={[x, h / 2, z]} r={r} r2={r * 0.8} h={h} m={m} seg={10} /> : <B key={`${x}${z}`} p={[x, h / 2, z]} s={[r * 2, h, r * 2]} m={m} />,
-        ),
-      )}
+      {corners(W, D, inset).map(([x, z]) => (
+        <G key={`${x}${z}`} geo={geo} m={m} p={[x, 0, z]} />
+      ))}
     </>
   );
 }
 
-function Sofa({ it, seats }: { it: Item; seats: number }) {
+/** A bar pull on two stand-offs, for drawers, doors and appliances. */
+function Pull({ p, len, m, vertical = false }: { p: V3; len: number; m: PartMaterial; vertical?: boolean }) {
+  const h = len / 2;
+  const geo = tube(
+    [
+      [-h, 0, 0],
+      [-h, 0, 0.02],
+      [-h + 0.012, 0, 0.028],
+      [h - 0.012, 0, 0.028],
+      [h, 0, 0.02],
+      [h, 0, 0],
+    ],
+    0.0055,
+    32,
+    8,
+  );
+  return <G geo={geo} m={m} p={p} rot={vertical ? [0, 0, Math.PI / 2] : undefined} />;
+}
+
+/** A shaker door or drawer front: a flat centre panel inside a raised frame. */
+function Panel({ w, h, p, m, frame = 0.06 }: { w: number; h: number; p: V3; m: PartMaterial; frame?: number }) {
+  const f = Math.min(frame, w / 4, h / 4);
+  return (
+    <group position={p}>
+      <B p={[0, 0, 0]} s={[w, h, 0.018]} m={m} />
+      <B p={[0, h / 2 - f / 2, 0.011]} s={[w, f, 0.006]} m={m} tint={0.03} />
+      <B p={[0, -h / 2 + f / 2, 0.011]} s={[w, f, 0.006]} m={m} tint={0.03} />
+      <B p={[-w / 2 + f / 2, 0, 0.011]} s={[f, h - f * 2, 0.006]} m={m} tint={0.03} />
+      <B p={[w / 2 - f / 2, 0, 0.011]} s={[f, h - f * 2, 0.006]} m={m} tint={0.03} />
+    </group>
+  );
+}
+
+/** A throw pillow: plump in the middle, thin at the corners. */
+const pillow = (w: number, t: number, d: number) => cushion(w, t, d, { r: Math.min(w, d) * 0.3, pinch: 0.8, puff: 0.04, seg: 40 });
+
+function Sofa({ it, seats, pillows = true }: { it: Item; seats: number; pillows?: boolean }) {
   const { w: W, d: D, h: H } = it;
   const { body, cushions, legs } = it.parts;
-  const arm = 0.16;
-  const legH = 0.1;
-  const baseTop = 0.42;
-  const inner = W - arm * 2;
+  const legH = 0.12;
+  const aw = Math.min(0.2, Math.max(0.13, W * 0.09));
+  const baseTop = 0.34;
+  const bt = 0.2;
+  const armTop = 0.62;
+  const inner = W - aw * 2;
   const cw = inner / seats;
+  const seatD = D - bt - 0.02;
+  const seatZ = -D / 2 + bt + seatD / 2;
+  const seatTop = baseTop + 0.15;
+  const backH = Math.max(0.3, H - seatTop + 0.02);
   return (
     <group>
-      <Legs W={W} D={D} h={legH} m={legs} r={0.03} round />
-      <B p={[0, (legH + baseTop) / 2, 0]} s={[W, baseTop - legH, D]} m={body} />
-      <B p={[0, (baseTop + H) / 2, -D / 2 + 0.1]} s={[W, H - baseTop, 0.2]} m={body} />
+      <Legs W={W} D={D} h={legH + 0.02} m={legs} inset={0.08} />
+      <G geo={cushion(W, baseTop - legH + 0.02, D, { r: 0.03 })} m={body} p={[0, (legH + baseTop) / 2, 0]} />
+      <G geo={cushion(W, H - legH, bt, { r: 0.05 })} m={body} p={[0, legH + (H - legH) / 2, -D / 2 + bt / 2]} />
       {[-1, 1].map((sx) => (
-        <B key={sx} p={[sx * (W / 2 - arm / 2), (baseTop + 0.64) / 2, 0.02]} s={[arm, 0.64 - baseTop, D - 0.04]} m={body} />
+        <G key={sx} geo={cushion(aw, armTop - legH, D - 0.01, { r: 0.06, crown: 0.04, puff: 0.03 })} m={body} p={[sx * (W / 2 - aw / 2), legH + (armTop - legH) / 2, 0.012]} />
       ))}
       {Array.from({ length: seats }).map((_, i) => {
         const x = -inner / 2 + cw * (i + 0.5);
         return (
           <group key={i}>
-            <B p={[x, baseTop + 0.06, 0.08]} s={[cw - 0.02, 0.12, D - 0.3]} m={cushions} />
-            <B p={[x, baseTop + 0.28, -D / 2 + 0.27]} s={[cw - 0.03, 0.42, 0.14]} m={cushions} rot={[-0.12, 0, 0]} />
+            <G geo={cushion(cw - 0.012, 0.16, seatD, { r: 0.05, crown: 0.14, puff: 0.02, flatBottom: true })} m={cushions} p={[x, baseTop + 0.07, seatZ]} />
+            <G geo={cushion(cw - 0.02, backH, 0.19, { r: 0.07, puff: 0.12 })} m={cushions} p={[x, seatTop + backH / 2 - 0.03, -D / 2 + bt + 0.06]} rot={[-0.16, 0, 0]} />
           </group>
         );
       })}
+      {pillows &&
+        seats > 1 &&
+        [-1, 1].map((sx) => (
+          <G key={sx} geo={pillow(0.42, 0.14, 0.42)} m={body} tint={-0.18} p={[sx * (inner / 2 - 0.24), seatTop + 0.19, -D / 2 + bt + 0.24]} rot={[-1.25, sx * 0.3, 0]} />
+        ))}
     </group>
   );
 }
@@ -114,16 +178,24 @@ function Sofa({ it, seats }: { it: Item; seats: number }) {
 function LSofa({ it }: { it: Item }) {
   const { w: W, d: D } = it;
   const mainD = 0.92;
-  const chaiseW = 0.95;
+  const { body, cushions, legs } = it.parts;
   const main: Item = { ...it, d: mainD };
-  const { body, cushions } = it.parts;
+  const aw = Math.min(0.2, Math.max(0.13, W * 0.09));
+  const cw = (W - aw * 2) / 3;
+  const cd = D - mainD;
+  const cz = -D / 2 + mainD + cd / 2;
+  const cx = W / 2 - aw - cw / 2;
   return (
     <group>
       <group position={[0, 0, -D / 2 + mainD / 2]}>
         <Sofa it={main} seats={3} />
       </group>
-      <B p={[W / 2 - chaiseW / 2, 0.26, mainD / 2 - D / 2 + (D - mainD) / 2 + 0.0]} s={[chaiseW, 0.32, D - mainD]} m={body} />
-      <B p={[W / 2 - chaiseW / 2 - 0.04, 0.48, -D / 2 + mainD + (D - mainD) / 2 - 0.02]} s={[chaiseW - 0.2, 0.12, D - mainD - 0.04]} m={cushions} />
+      {[W / 2 - 0.08, W / 2 - aw - cw + 0.08].map((x) => (
+        <G key={x} geo={taperedLeg(0.14, 0.022, 0.014)} m={legs} p={[x, 0, D / 2 - 0.08]} />
+      ))}
+      <G geo={cushion(cw + aw, 0.24, cd + 0.04, { r: 0.03 })} m={body} p={[W / 2 - (cw + aw) / 2, 0.23, cz - 0.02]} />
+      <G geo={cushion(aw, 0.5, cd + 0.02, { r: 0.06, crown: 0.04, puff: 0.03 })} m={body} p={[W / 2 - aw / 2, 0.37, cz - 0.01]} />
+      <G geo={cushion(cw - 0.012, 0.16, cd + 0.02, { r: 0.05, crown: 0.14, puff: 0.02, flatBottom: true })} m={cushions} p={[cx, 0.41, cz - 0.01]} />
     </group>
   );
 }
@@ -131,54 +203,119 @@ function LSofa({ it }: { it: Item }) {
 function Table({ it, round = false }: { it: Item; round?: boolean }) {
   const { w: W, d: D, h: H } = it;
   const { top, legs } = it.parts;
-  if (round)
+  const t = 0.035;
+  if (round) {
+    const R = W / 2;
+    const topGeo = lathe(
+      [
+        [0, H - t],
+        [R - 0.012, H - t],
+        [R, H - t + 0.01],
+        [R, H - 0.008],
+        [R - 0.008, H],
+        [0, H],
+      ],
+      64,
+    );
+    const base = lathe(
+      [
+        [0, 0],
+        ...smoothProfile(
+          [
+            [R * 0.42, 0],
+            [R * 0.42, 0.012],
+            [R * 0.22, 0.05],
+            [0.04, H * 0.35],
+            [0.032, H * 0.65],
+            [0.06, H - t - 0.02],
+            [R * 0.3, H - t],
+          ],
+          5,
+        ),
+        [0, H - t],
+      ],
+      40,
+    );
     return (
       <group>
-        <C p={[0, H - 0.02, 0]} r={W / 2} h={0.04} m={top} seg={40} />
-        <C p={[0, (H - 0.04) / 2, 0]} r={0.05} h={H - 0.04} m={legs} />
-        <C p={[0, 0.015, 0]} r={W * 0.25} h={0.03} m={legs} />
+        <G geo={topGeo} m={top} />
+        <G geo={base} m={legs} />
       </group>
     );
+  }
+  const soft = legs.kind === "wood";
   return (
     <group>
-      <B p={[0, H - 0.02, 0]} s={[W, 0.04, D]} m={top} />
-      <Legs W={W} D={D} h={H - 0.04} m={legs} inset={0.07} r={0.025} />
+      <G geo={slab(W, D, t, 0.015, 0, 0.008)} m={top} p={[0, H - t, 0]} />
+      {soft ? (
+        <>
+          <B p={[0, H - t - 0.04, -D / 2 + 0.06]} s={[W - 0.14, 0.07, 0.02]} m={legs} />
+          <B p={[0, H - t - 0.04, D / 2 - 0.06]} s={[W - 0.14, 0.07, 0.02]} m={legs} />
+          <B p={[-W / 2 + 0.06, H - t - 0.04, 0]} s={[0.02, 0.07, D - 0.14]} m={legs} />
+          <B p={[W / 2 - 0.06, H - t - 0.04, 0]} s={[0.02, 0.07, D - 0.14]} m={legs} />
+          <Legs W={W} D={D} h={H - t} m={legs} inset={0.07} r={0.026} />
+        </>
+      ) : (
+        <>
+          {/* Slim steel frame: square legs joined by a rail under the top. */}
+          {corners(W, D, 0.04).map(([x, z]) => (
+            <B key={`${x}${z}`} p={[x, (H - t) / 2, z]} s={[0.022, H - t, 0.022]} m={legs} />
+          ))}
+          <B p={[0, H - t - 0.015, -D / 2 + 0.04]} s={[W - 0.08, 0.03, 0.02]} m={legs} />
+          <B p={[0, H - t - 0.015, D / 2 - 0.04]} s={[W - 0.08, 0.03, 0.02]} m={legs} />
+          <B p={[-W / 2 + 0.04, H - t - 0.015, 0]} s={[0.02, 0.03, D - 0.08]} m={legs} />
+          <B p={[W / 2 - 0.04, H - t - 0.015, 0]} s={[0.02, 0.03, D - 0.08]} m={legs} />
+        </>
+      )}
     </group>
   );
 }
 
 function Cabinet({ it, body, handles, drawers = 3 }: { it: Item; body: PartMaterial; handles?: PartMaterial; drawers?: number }) {
   const { w: W, d: D, h: H } = it;
-  const legH = 0.06;
-  const dh = (H - legH) / drawers;
+  const legH = 0.08;
+  const top = 0.022;
+  const dh = (H - legH - top) / drawers;
   return (
     <group>
-      <B p={[0, legH + (H - legH) / 2, 0]} s={[W, H - legH, D]} m={body} />
-      <Legs W={W} D={D} h={legH} m={body} r={0.02} inset={0.04} />
-      {Array.from({ length: drawers }).map((_, i) => (
-        <group key={i}>
-          {i > 0 && <B p={[0, legH + dh * i, D / 2 + 0.001]} s={[W - 0.04, 0.008, 0.004]} m={body} tint={-0.35} />}
-          {handles && <B p={[0, legH + dh * (i + 0.5), D / 2 + 0.012]} s={[Math.min(0.18, W * 0.2), 0.015, 0.02]} m={handles} />}
-        </group>
-      ))}
+      <B p={[0, legH + (H - legH - top) / 2, -0.01]} s={[W, H - legH - top, D - 0.02]} m={body} tint={-0.06} />
+      <G geo={slab(W + 0.01, D, top, 0.006, 0, 0.005)} m={body} p={[0, H - top, 0]} />
+      {body.kind === "wood" ? <Legs W={W} D={D} h={legH} m={body} r={0.02} inset={0.04} /> : <B p={[0, legH / 2, -0.02]} s={[W - 0.04, legH, D - 0.06]} m={body} tint={-0.3} />}
+      {Array.from({ length: drawers }).map((_, i) => {
+        const y = legH + dh * (i + 0.5);
+        return (
+          <group key={i}>
+            <B p={[0, y, D / 2 - 0.005]} s={[W - 0.016, dh - 0.006, 0.02]} m={body} />
+            {handles && <Pull p={[0, y, D / 2 + 0.005]} len={Math.min(0.16, W * 0.25)} m={handles} />}
+          </group>
+        );
+      })}
     </group>
   );
 }
 
-function Wardrobe({ it }: { it: Item }) {
+function Wardrobe({ it, plinth = true }: { it: Item; plinth?: boolean }) {
   const { w: W, d: D, h: H } = it;
   const { body, handles } = it.parts;
   const doors = Math.max(2, Math.round(W / 0.5));
   const dw = W / doors;
+  const pl = plinth ? 0.08 : 0.01;
+  const cap = 0.04;
+  const dh = H - pl - cap - 0.01;
   return (
     <group>
-      <B p={[0, H / 2, 0]} s={[W, H, D]} m={body} />
-      {Array.from({ length: doors - 1 }).map((_, i) => (
-        <B key={i} p={[-W / 2 + dw * (i + 1), H / 2, D / 2 + 0.001]} s={[0.008, H - 0.06, 0.004]} m={body} tint={-0.35} />
-      ))}
+      <B p={[0, (H + pl) / 2, -0.01]} s={[W, H - pl, D - 0.02]} m={body} tint={-0.06} />
+      {plinth && <B p={[0, pl / 2, -0.03]} s={[W - 0.04, pl, D - 0.08]} m={body} tint={-0.35} />}
+      <G geo={slab(W + 0.03, D + 0.01, cap, 0.006, 0, 0.008)} m={body} p={[0, H - cap, 0]} />
       {Array.from({ length: doors }).map((_, i) => {
+        const x = -W / 2 + dw * (i + 0.5);
         const side = i % 2 === 0 ? 1 : -1;
-        return <B key={i} p={[-W / 2 + dw * (i + 0.5) + side * (dw / 2 - 0.05), H * 0.5, D / 2 + 0.015]} s={[0.02, 0.3, 0.02]} m={handles} />;
+        return (
+          <group key={i}>
+            <Panel w={dw - 0.004} h={dh} p={[x, pl + dh / 2 + 0.005, D / 2 - 0.01]} m={body} frame={0.07} />
+            <Pull p={[x + side * (dw / 2 - 0.045), pl + Math.min(dh * 0.5, 1.0), D / 2 + 0.008]} len={Math.min(0.3, dh * 0.4)} m={handles} vertical />
+          </group>
+        );
       })}
     </group>
   );
@@ -187,20 +324,56 @@ function Wardrobe({ it }: { it: Item }) {
 function Bed({ it, pillows }: { it: Item; pillows: number }) {
   const { w: W, d: D, h: H } = it;
   const { frame, headboard, sheet, pillows: pm, throw: th } = it.parts;
-  const baseH = 0.32;
-  const mat = 0.22;
+  const seed = hashString(it.id);
+  const legH = 0.1;
+  const frameH = 0.26;
+  const baseTop = legH + frameH;
+  const mT = 0.22;
+  const top = baseTop + mT - 0.01;
+  const mD = D - 0.1;
+  const mZ = 0.04;
+  const dD = mD * 0.7;
+  const footZ = mZ + mD / 2;
+  const soft = isSoft(headboard);
+  const cols = Math.max(4, Math.round(W / 0.22));
+  const hbW = W + 0.08;
+  const hbH = H - 0.06;
+  const pw = (W - 0.16) / pillows;
   return (
     <group>
-      <B p={[0, baseH / 2 + 0.04, 0]} s={[W, baseH - 0.08 + 0.08, D]} m={frame} />
-      <Legs W={W} D={D} h={0.06} m={frame} inset={0.05} r={0.03} />
-      <B p={[0, H / 2, -D / 2 + 0.05]} s={[W + 0.06, H, 0.1]} m={headboard} />
-      <B p={[0, baseH + mat / 2, 0.03]} s={[W - 0.06, mat, D - 0.16]} m={sheet} />
+      <Legs W={W} D={D} h={legH} m={frame} inset={0.06} r={0.028} />
+      {isSoft(frame) ? (
+        <G geo={cushion(W, frameH, D, { r: 0.03 })} m={frame} p={[0, legH + frameH / 2, 0]} />
+      ) : (
+        <G geo={slab(W, D, frameH, 0.02, 0, 0.01)} m={frame} p={[0, legH, 0]} />
+      )}
+      {soft ? (
+        <>
+          <G geo={cushion(hbW, hbH, 0.1, { r: 0.045, puff: 0.04, tufts: { face: "z", cols, rows: 3, depth: 0.03 } })} m={headboard} p={[0, 0.06 + hbH / 2, -D / 2 + 0.05]} />
+          {tuftPoints(hbW, hbH, 0.1, "z", cols, 3).map(([x, y], i) => (
+            <S key={i} p={[x, 0.06 + hbH / 2 + y, -D / 2 + 0.05 + 0.05 - 0.028]} r={0.013} m={headboard} tint={-0.25} />
+          ))}
+        </>
+      ) : (
+        <>
+          <Panel w={W + 0.04} h={H - 0.12} p={[0, 0.12 + (H - 0.12) / 2, -D / 2 + 0.02]} m={headboard} frame={0.08} />
+          <G geo={slab(W + 0.1, 0.07, 0.04, 0.01, 0, 0.008)} m={headboard} p={[0, H - 0.01, -D / 2 + 0.025]} />
+        </>
+      )}
+      <G geo={cushion(W - 0.05, mT, mD, { r: 0.06, crown: 0.04 })} m={sheet} p={[0, baseTop + mT / 2 - 0.01, mZ]} />
+      {/* The duvet, its turned-down top and a throw folded across the foot. */}
+      <G geo={drape(W - 0.05, dD, 0.2, seed % 97)} m={sheet} tint={0.04} double p={[0, top - 0.004, footZ - dD / 2]} />
+      <G geo={cushion(W - 0.03, 0.06, 0.2, { r: 0.028, puff: 0.05 })} m={sheet} tint={0.06} p={[0, top + 0.02, footZ - dD + 0.06]} />
+      <G geo={drape(W - 0.02, 0.5, 0.24, (seed % 89) + 3, 0.004)} m={th} double p={[0, top + 0.034, footZ + 0.015 - 0.25]} />
       {Array.from({ length: pillows }).map((_, i) => {
-        const pw = (W - 0.2) / pillows;
-        return <B key={i} p={[-W / 2 + 0.1 + pw * (i + 0.5), baseH + mat + 0.07, -D / 2 + 0.38]} s={[pw - 0.06, 0.14, 0.42]} m={pm} rot={[-0.2, 0, 0]} />;
+        const x = -W / 2 + 0.08 + pw * (i + 0.5);
+        return (
+          <group key={i}>
+            <G geo={pillow(pw - 0.04, 0.17, 0.42)} m={pm} p={[x, top + 0.13, -D / 2 + 0.32]} rot={[-0.55, 0, 0]} />
+            <G geo={pillow(Math.min(0.36, pw - 0.16), 0.12, 0.36)} m={th} tint={0.1} p={[x, top + 0.16, -D / 2 + 0.47]} rot={[-1.15, (i - (pillows - 1) / 2) * 0.12, 0]} />
+          </group>
+        );
       })}
-      <B p={[0, baseH + mat + 0.012, D / 2 - D * 0.22]} s={[W - 0.02, 0.025, D * 0.42]} m={th} />
-      <B p={[0, baseH + mat / 2 + 0.01, D / 2 - 0.06]} s={[W - 0.02, mat + 0.02, 0.025]} m={th} />
     </group>
   );
 }
@@ -208,31 +381,45 @@ function Bed({ it, pillows }: { it: Item; pillows: number }) {
 function Jhoola({ it }: { it: Item }) {
   const { w: W, d: D, h: H } = it;
   const { seat, chains, cushions } = it.parts;
-  const y = 0.45;
-  return (
-    <group>
-      <B p={[0, y, 0]} s={[W, 0.06, D]} m={seat} />
-      <B p={[0, y - 0.06, D / 2 - 0.02]} s={[W, 0.08, 0.04]} m={seat} tint={-0.1} />
-      <B p={[0, y - 0.06, -D / 2 + 0.02]} s={[W, 0.08, 0.04]} m={seat} tint={-0.1} />
-      {[-1, 1].map((sx) => (
-        <B key={sx} p={[sx * (W / 2 - 0.02), y + 0.12, 0]} s={[0.04, 0.2, D]} m={seat} tint={-0.05} />
-      ))}
-      {[
+  const y = 0.42;
+  const t = 0.05;
+  const links = useMemo(
+    () =>
+      [
         [-1, -1],
         [-1, 1],
         [1, -1],
         [1, 1],
       ].map(([sx, sz]) => {
-        const x0 = sx * (W / 2 - 0.05);
-        const z0 = sz * (D / 2 - 0.05);
-        const x1 = sx * (W / 2 - 0.15);
-        const len = H - y;
-        const tilt = Math.atan2(x0 - x1, len);
-        return <C key={`${sx}${sz}`} p={[(x0 + x1) / 2, y + len / 2, z0 * 0.6]} r={0.012} h={len} m={chains} rot={[sz * -0.04, 0, tilt]} seg={6} />;
-      })}
-      <B p={[0, y + 0.07, 0]} s={[W - 0.12, 0.08, D - 0.08]} m={cushions} />
+        const bottom = new THREE.Vector3(sx * (W / 2 - 0.05), y + t, sz * (D / 2 - 0.05));
+        const topP = new THREE.Vector3(sx * (W / 2 - 0.15), H, sz * (D / 2 - 0.05) * 0.5);
+        const dir = bottom.clone().sub(topP);
+        const len = dir.length();
+        const q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, -1, 0), dir.normalize());
+        const e = new THREE.Euler().setFromQuaternion(q);
+        return { key: `${sx}${sz}`, p: topP.toArray() as V3, rot: [e.x, e.y, e.z] as V3, len };
+      }),
+    [W, D, H],
+  );
+  return (
+    <group>
+      <G geo={slab(W, D, t, 0.02, 0, 0.008)} m={seat} p={[0, y, 0]} />
+      <B p={[0, y - 0.04, D / 2 - 0.03]} s={[W, 0.08, 0.05]} m={seat} tint={-0.1} />
+      <B p={[0, y - 0.04, -D / 2 + 0.03]} s={[W, 0.08, 0.05]} m={seat} tint={-0.1} />
       {[-1, 1].map((sx) => (
-        <C key={sx} p={[sx * (W / 2 - 0.16), y + 0.2, 0]} r={0.09} h={D - 0.12} m={cushions} rot={ALONG_Z} tint={0.15} />
+        <group key={sx}>
+          <B p={[sx * (W / 2 - 0.025), y + t + 0.13, 0]} s={[0.04, 0.03, D]} m={seat} tint={-0.05} />
+          {[-1, 0, 1].map((k) => (
+            <G key={k} geo={turnedLeg(0.13, 0.016)} m={seat} p={[sx * (W / 2 - 0.025), y + t, k * (D / 2 - 0.05)]} />
+          ))}
+        </group>
+      ))}
+      {links.map((l) => (
+        <G key={l.key} geo={chain(l.len, 0.035, 0.0045)} m={chains} p={l.p} rot={l.rot} />
+      ))}
+      <G geo={cushion(W - 0.12, 0.09, D - 0.08, { r: 0.04, crown: 0.12 })} m={cushions} p={[0, y + t + 0.04, 0]} />
+      {[-1, 1].map((sx) => (
+        <G key={sx} geo={bolster(D - 0.14, 0.085)} m={cushions} tint={0.12} p={[sx * (W / 2 - 0.15), y + t + 0.15, 0]} rot={[0, Math.PI / 2, 0]} />
       ))}
     </group>
   );
@@ -241,16 +428,21 @@ function Jhoola({ it }: { it: Item }) {
 function Diwan({ it }: { it: Item }) {
   const { w: W, d: D, h: H } = it;
   const { frame, mattress, bolsters } = it.parts;
+  const legH = 0.14;
+  const fH = H - legH - 0.14;
+  const top = legH + fH + 0.13;
   return (
     <group>
-      <B p={[0, (H - 0.15) / 2 + 0.06, 0]} s={[W, H - 0.15 - 0.06 + 0.02, D]} m={frame} />
-      <Legs W={W} D={D} h={0.08} m={frame} r={0.04} round />
-      <B p={[0, H - 0.06, 0]} s={[W - 0.04, 0.12, D - 0.04]} m={mattress} />
+      {corners(W, D, 0.05).map(([x, z]) => (
+        <G key={`${x}${z}`} geo={turnedLeg(legH + 0.01, 0.035)} m={frame} p={[x, 0, z]} />
+      ))}
+      <G geo={slab(W, D, fH, 0.02, 0, 0.01)} m={frame} p={[0, legH, 0]} />
+      <G geo={cushion(W - 0.04, 0.15, D - 0.04, { r: 0.05, crown: 0.06 })} m={mattress} p={[0, legH + fH + 0.07, 0]} />
       {[-1, 1].map((sx) => (
-        <C key={sx} p={[sx * (W / 2 - 0.13), H + 0.1, 0.02]} r={0.11} h={D - 0.2} m={bolsters} rot={ALONG_Z} />
+        <G key={sx} geo={bolster(D - 0.2, 0.11)} m={bolsters} p={[sx * (W / 2 - 0.14), top + 0.1, 0.03]} rot={[0, Math.PI / 2, 0]} />
       ))}
       {[-0.45, 0, 0.45].map((x) => (
-        <B key={x} p={[x, H + 0.18, -D / 2 + 0.12]} s={[0.42, 0.42, 0.12]} m={bolsters} tint={-0.15} rot={[-0.18, 0, 0]} />
+        <G key={x} geo={pillow(0.44, 0.14, 0.44)} m={bolsters} tint={-0.15} p={[x, top + 0.2, -D / 2 + 0.13]} rot={[-1.25, x * 0.25, 0]} />
       ))}
     </group>
   );
@@ -261,37 +453,11 @@ function Gaddi({ it }: { it: Item }) {
   const { mattress, bolsters, cushions } = it.parts;
   return (
     <group>
-      <B p={[0, 0.07, 0]} s={[W, 0.14, D]} m={mattress} />
-      <C p={[0, 0.27, -D / 2 + 0.16]} r={0.13} h={W - 0.1} m={bolsters} rot={ROUND} />
+      <G geo={cushion(W, 0.14, D, { r: 0.055, crown: 0.08 })} m={mattress} p={[0, 0.07, 0]} />
+      <G geo={bolster(W - 0.1, 0.13)} m={bolsters} p={[0, 0.26, -D / 2 + 0.16]} />
       {[-0.55, 0, 0.55].map((x) => (
-        <B key={x} p={[x, 0.33, -D / 2 + 0.36]} s={[0.42, 0.4, 0.12]} m={cushions} rot={[-0.25, 0, 0]} />
+        <G key={x} geo={pillow(0.44, 0.14, 0.44)} m={cushions} p={[x, 0.36, -D / 2 + 0.36]} rot={[-1.2, x * 0.2, 0]} />
       ))}
-    </group>
-  );
-}
-
-function Mandir({ it }: { it: Item }) {
-  const { w: W, d: D, h: H } = it;
-  const { frame, accents } = it.parts;
-  const baseH = 0.7;
-  const shrineH = H - baseH - 0.28;
-  return (
-    <group>
-      <Cabinet it={{ ...it, h: baseH }} body={frame} handles={accents} drawers={2} />
-      <B p={[0, baseH + 0.02, 0]} s={[W + 0.04, 0.04, D + 0.04]} m={frame} tint={-0.08} />
-      <B p={[0, baseH + shrineH / 2, -D / 2 + 0.02]} s={[W, shrineH, 0.04]} m={frame} tint={0.08} />
-      {[-1, 1].map((sx) => (
-        <C key={sx} p={[sx * (W / 2 - 0.06), baseH + shrineH / 2, D / 2 - 0.06]} r={0.035} h={shrineH} m={accents} />
-      ))}
-      <B p={[0, baseH + shrineH + 0.03, 0]} s={[W, 0.06, D]} m={frame} />
-      <mesh position={[0, baseH + shrineH + 0.06, 0]} castShadow>
-        <sphereGeometry args={[Math.min(W, D) * 0.45, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
-        <M p={frame} />
-      </mesh>
-      <C p={[0, H - 0.04, 0]} r={0.01} r2={0.03} h={0.1} m={accents} />
-      <S p={[0, baseH + 0.14, 0]} r={0.08} m={accents} scale={[1, 1.3, 1]} />
-      <C p={[-0.2, baseH + 0.06, 0.08]} r={0.03} r2={0.04} h={0.04} m={accents} glow />
-      <C p={[0.2, baseH + 0.06, 0.08]} r={0.03} r2={0.04} h={0.04} m={accents} glow />
     </group>
   );
 }
@@ -303,15 +469,45 @@ function Fan({ it }: { it: Item }) {
   useFrame((_, dt) => {
     if (spin.current) spin.current.rotation.y += dt * 2.5;
   });
+  const canopy = lathe(
+    [
+      [0, H - 0.09],
+      [0.03, H - 0.088],
+      [0.075, H - 0.05],
+      [0.085, H],
+      [0, H],
+    ],
+    32,
+  );
+  const motor = lathe(
+    [
+      [0, -0.05],
+      ...smoothProfile(
+        [
+          [0.05, -0.05],
+          [0.11, -0.03],
+          [0.14, 0.0],
+          [0.13, 0.04],
+          [0.07, 0.07],
+          [0.03, 0.09],
+        ],
+        5,
+      ),
+      [0, 0.09],
+    ],
+    40,
+  );
+  const bl = blade(W / 2 - 0.13, 0.11, 0.14, 0.006);
   return (
     <group>
-      <C p={[0, H / 2 + 0.06, 0]} r={0.015} h={H - 0.12} m={body} seg={8} />
-      <C p={[0, H - 0.02, 0]} r={0.07} h={0.04} m={body} />
+      <G geo={canopy} m={body} />
+      <C p={[0, H / 2 + 0.06, 0]} r={0.013} h={H - 0.12} m={body} seg={10} />
       <group ref={spin} position={[0, 0.08, 0]}>
-        <C p={[0, 0, 0]} r={0.11} r2={0.09} h={0.12} m={body} />
+        <G geo={motor} m={body} />
         {[0, 1, 2].map((i) => (
           <group key={i} rotation={[0, (i * Math.PI * 2) / 3, 0]}>
-            <B p={[W / 4 + 0.06, 0, 0]} s={[W / 2 - 0.1, 0.012, 0.12]} m={blades} rot={[0.12, 0, 0]} />
+            <B p={[0.13, -0.005, 0]} s={[0.08, 0.012, 0.035]} m={body} tint={-0.2} />
+            <G geo={bl} m={blades} p={[0.13, -0.004, 0]} rot={[0.12, 0, 0]} />
           </group>
         ))}
       </group>
@@ -325,12 +521,22 @@ function Chair({ it }: { it: Item }) {
   const sh = 0.46;
   return (
     <group>
-      <Legs W={W} D={D} h={sh - 0.04} m={frame} inset={0.03} r={0.018} />
-      <B p={[0, sh - 0.02, 0.01]} s={[W, 0.06, D - 0.02]} m={seat} />
       {[-1, 1].map((sx) => (
-        <B key={sx} p={[sx * (W / 2 - 0.03), (sh + H) / 2, -D / 2 + 0.03]} s={[0.035, H - sh, 0.035]} m={frame} />
+        <group key={sx}>
+          <G geo={taperedLeg(sh - 0.03, 0.018, 0.012)} m={frame} p={[sx * (W / 2 - 0.035), 0, D / 2 - 0.035]} />
+          <G geo={taperedLeg(H, 0.016, 0.017)} m={frame} p={[sx * (W / 2 - 0.035), 0, -D / 2 + 0.035]} />
+          <B p={[sx * (W / 2 - 0.035), sh - 0.08, 0]} s={[0.018, 0.05, D - 0.08]} m={frame} />
+        </group>
       ))}
-      <B p={[0, H - 0.08, -D / 2 + 0.03]} s={[W - 0.02, 0.14, 0.025]} m={frame} />
+      <B p={[0, sh - 0.08, D / 2 - 0.035]} s={[W - 0.08, 0.05, 0.018]} m={frame} />
+      <B p={[0, sh - 0.08, -D / 2 + 0.035]} s={[W - 0.08, 0.05, 0.018]} m={frame} />
+      {isSoft(seat) ? (
+        <G geo={cushion(W - 0.01, 0.07, D - 0.03, { r: 0.03, crown: 0.25, flatBottom: true })} m={seat} p={[0, sh - 0.025, 0.005]} />
+      ) : (
+        <G geo={slab(W, D - 0.02, 0.025, 0.03, 0, 0.006)} m={seat} p={[0, sh - 0.05, 0.005]} />
+      )}
+      <G geo={arcPanel(W - 0.04, 0.16, 0.022, 0.7)} m={frame} p={[0, H - 0.2, -D / 2 + 0.03]} />
+      <G geo={arcPanel(W - 0.04, 0.035, 0.02, 0.7)} m={frame} p={[0, sh + 0.13, -D / 2 + 0.03]} />
     </group>
   );
 }
@@ -338,17 +544,478 @@ function Chair({ it }: { it: Item }) {
 function OfficeChair({ it }: { it: Item }) {
   const { w: W, d: D, h: H } = it;
   const { seat, base } = it.parts;
+  const arm = blade(W * 0.4, 0.06, 0.04, 0.022);
+  const hub = lathe(
+    [
+      [0, 0.06],
+      [0.06, 0.06],
+      [0.05, 0.1],
+      [0.03, 0.11],
+      [0, 0.11],
+    ],
+    24,
+  );
   return (
     <group>
       {[0, 1, 2, 3, 4].map((i) => (
         <group key={i} rotation={[0, (i * Math.PI * 2) / 5, 0]}>
-          <B p={[W * 0.2, 0.05, 0]} s={[W * 0.4, 0.03, 0.04]} m={base} />
-          <S p={[W * 0.4, 0.03, 0]} r={0.03} m={base} />
+          <G geo={arm} m={base} p={[0, 0.07, 0]} />
+          <B p={[W * 0.38, 0.05, 0]} s={[0.03, 0.03, 0.03]} m={DARK} />
+          <C p={[W * 0.38, 0.028, 0]} r={0.025} h={0.035} m={DARK} rot={[Math.PI / 2, 0, 0]} seg={16} />
         </group>
       ))}
-      <C p={[0, 0.25, 0]} r={0.025} h={0.4} m={base} />
-      <B p={[0, 0.48, 0]} s={[W * 0.85, 0.08, D * 0.8]} m={seat} />
-      <B p={[0, 0.78, -D * 0.38]} s={[W * 0.8, H - 0.6, 0.06]} m={seat} rot={[-0.1, 0, 0]} />
+      <G geo={hub} m={base} />
+      <C p={[0, 0.25, 0]} r={0.022} h={0.32} m={STEEL} seg={16} />
+      <C p={[0, 0.17, 0]} r={0.032} h={0.12} m={DARK} seg={16} />
+      <B p={[0, 0.43, 0]} s={[0.2, 0.03, 0.2]} m={DARK} />
+      <G geo={cushion(W * 0.85, 0.09, D * 0.8, { r: 0.04, crown: 0.15, puff: 0.04, flatBottom: true })} m={seat} p={[0, 0.48, 0.02]} />
+      <G geo={tube([[0, 0.45, -D * 0.15], [0, 0.47, -D * 0.38], [0, 0.6, -D * 0.43], [0, 0.66, -D * 0.43]], 0.016)} m={base} />
+      <G geo={arcPanel(W * 0.78, H - 0.62, 0.06, 0.55)} m={seat} p={[0, 0.6, -D * 0.44]} rot={[-0.08, 0, 0]} />
+      {[-1, 1].map((sx) => (
+        <group key={sx}>
+          <G geo={tube([[sx * W * 0.36, 0.47, 0], [sx * W * 0.42, 0.55, -0.02], [sx * W * 0.42, 0.66, 0.0]], 0.012)} m={base} />
+          <G geo={cushion(0.06, 0.03, 0.24, { r: 0.014 })} m={DARK} p={[sx * W * 0.42, 0.675, 0.02]} />
+        </group>
+      ))}
+    </group>
+  );
+}
+
+/** A countertop with a hole cut for the sink, built from four pieces around it. */
+function TopWithCutout({ W, D, y, t, m, sx, sw, sd }: { W: number; D: number; y: number; t: number; m: PartMaterial; sx: number; sw: number; sd: number }) {
+  const x0 = -W / 2;
+  const x1 = W / 2;
+  const l = sx - sw / 2 - x0;
+  const r = x1 - (sx + sw / 2);
+  const back = (D - sd) / 2;
+  return (
+    <group>
+      <B p={[x0 + l / 2, y + t / 2, 0]} s={[l, t, D]} m={m} />
+      <B p={[x1 - r / 2, y + t / 2, 0]} s={[r, t, D]} m={m} />
+      <B p={[sx, y + t / 2, -D / 2 + back / 2]} s={[sw, t, back]} m={m} />
+      <B p={[sx, y + t / 2, D / 2 - back / 2]} s={[sw, t, back]} m={m} />
+    </group>
+  );
+}
+
+function Gooseneck({ p, m, reach = 0.18, h = 0.3 }: { p: V3; m: PartMaterial; reach?: number; h?: number }) {
+  const geo = tube(
+    [
+      [0, 0, 0],
+      [0, h * 0.75, 0],
+      [0, h, reach * 0.35],
+      [0, h * 0.92, reach * 0.85],
+      [0, h * 0.75, reach],
+    ],
+    0.011,
+    40,
+    12,
+  );
+  return (
+    <group position={p}>
+      <C p={[0, 0.015, 0]} r={0.025} h={0.03} m={m} />
+      <G geo={geo} m={m} />
+      <B p={[0.035, 0.07, 0]} s={[0.04, 0.012, 0.012]} m={m} />
+    </group>
+  );
+}
+
+function Counter({ it }: { it: Item }) {
+  const { w: W, d: D, h: H } = it;
+  const { cabinets, top, handles } = it.parts;
+  const n = Math.max(2, Math.round(W / 0.6));
+  const cw = W / n;
+  const t = 0.04;
+  const sinkX = W / 2 - 0.5;
+  const sw = 0.56;
+  const sd = 0.42;
+  const hobX = -W / 2 + 0.45;
+  const burner = lathe(
+    [
+      [0, 0],
+      [0.06, 0],
+      [0.065, 0.01],
+      [0.05, 0.018],
+      [0.03, 0.02],
+      [0, 0.02],
+    ],
+    24,
+  );
+  return (
+    <group>
+      <B p={[0, 0.05, -0.02]} s={[W - 0.02, 0.1, D - 0.1]} m={cabinets} tint={-0.4} />
+      <B p={[0, 0.1 + (H - t - 0.1) / 2, -0.01]} s={[W, H - t - 0.1, D - 0.04]} m={cabinets} tint={-0.08} />
+      {Array.from({ length: n }).map((_, i) => {
+        const x = -W / 2 + cw * (i + 0.5);
+        const ph = H - t - 0.1 - 0.012;
+        return (
+          <group key={i}>
+            <Panel w={cw - 0.004} h={ph} p={[x, 0.1 + ph / 2 + 0.005, D / 2 - 0.02]} m={cabinets} frame={0.06} />
+            <Pull p={[x, H - t - 0.08, D / 2 - 0.0]} len={0.16} m={handles} />
+          </group>
+        );
+      })}
+      <TopWithCutout W={W + 0.02} D={D + 0.02} y={H - t} t={t} m={top} sx={sinkX} sw={sw} sd={sd} />
+      {/* Undermount steel sink: a rounded basin under the cut-out. */}
+      <G geo={slab(sw, sd, 0.2, 0.04, 0.012, 0.004)} m={STEEL} p={[sinkX, H - t - 0.2, 0]} />
+      <G geo={slab(sw - 0.02, sd - 0.02, 0.01, 0.035)} m={STEEL} tint={-0.1} p={[sinkX, H - t - 0.2, 0]} />
+      <C p={[sinkX, H - t - 0.188, 0]} r={0.035} h={0.004} m={{ kind: "metal", color: "#7d7f80" }} />
+      <Gooseneck p={[sinkX, H, -D / 2 + 0.08]} m={STEEL} />
+      {/* Glass-ceramic hob with four burners and cast-iron pan supports. */}
+      <G geo={slab(0.6, 0.5, 0.008, 0.02, 0, 0.003)} m={{ kind: "lacquer", color: "#0d0d0e" }} p={[hobX, H, 0.02]} />
+      {[
+        [-0.15, -0.11],
+        [0.15, -0.11],
+        [-0.15, 0.13],
+        [0.15, 0.13],
+      ].map(([dx, dz]) => (
+        <group key={`${dx}${dz}`} position={[hobX + dx, H + 0.008, 0.02 + dz]}>
+          <G geo={burner} m={{ kind: "metal", color: "#3a3a3a" }} />
+          <B p={[0, 0.03, 0]} s={[0.2, 0.012, 0.014]} m={{ kind: "metal", color: "#222222" }} />
+          <B p={[0, 0.03, 0]} s={[0.014, 0.012, 0.2]} m={{ kind: "metal", color: "#222222" }} />
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function Fridge({ it }: { it: Item }) {
+  const { w: W, d: D, h: H } = it;
+  const { body } = it.parts;
+  const split = H * 0.62;
+  return (
+    <group>
+      <G geo={slab(W, D - 0.03, split - 0.012, 0.025, 0, 0.01)} m={body} p={[0, 0.02, -0.015]} />
+      <G geo={slab(W, D - 0.03, H - split - 0.02, 0.025, 0, 0.01)} m={body} p={[0, split + 0.008, -0.015]} />
+      <B p={[0, split, -0.02]} s={[W - 0.02, 0.02, D - 0.06]} m={DARK} />
+      <B p={[0, 0.01, -0.02]} s={[W - 0.06, 0.02, D - 0.1]} m={DARK} />
+      <Pull p={[-W / 2 + 0.06, split + 0.25, D / 2 - 0.03]} len={0.3} m={STEEL} vertical />
+      <Pull p={[-W / 2 + 0.06, split - 0.3, D / 2 - 0.03]} len={0.42} m={STEEL} vertical />
+    </group>
+  );
+}
+
+function Toilet({ it }: { it: Item }) {
+  const { d: D } = it;
+  const { body } = it.parts;
+  const bowl = lathe(
+    [
+      [0, 0],
+      ...smoothProfile(
+        [
+          [0.11, 0],
+          [0.115, 0.02],
+          [0.1, 0.14],
+          [0.13, 0.27],
+          [0.175, 0.35],
+          [0.185, 0.385],
+          [0.165, 0.39],
+          [0.12, 0.31],
+          [0.05, 0.22],
+        ],
+        5,
+      ),
+      [0, 0.21],
+    ],
+    40,
+  );
+  return (
+    <group>
+      <G geo={bowl} m={body} p={[0, 0, 0.06]} scale={[1, 1, 1.28]} />
+      <mesh position={[0, 0.4, 0.06]} scale={[1, 0.7, 1.28]} rotation={[Math.PI / 2, 0, 0]} castShadow receiveShadow>
+        <torusGeometry args={[0.15, 0.028, 14, 40]} />
+        <M p={body} tint={-0.02} />
+      </mesh>
+      <G geo={cushion(0.39, 0.035, 0.44, { r: 0.017, puff: 0.08 })} m={body} p={[0, 0.6, -D / 2 + 0.16]} rot={[-1.45, 0, 0]} tint={-0.03} />
+      <G geo={cushion(0.42, 0.38, 0.17, { r: 0.03 })} m={body} p={[0, 0.6, -D / 2 + 0.085]} />
+      <C p={[0, 0.795, -D / 2 + 0.085]} r={0.028} h={0.01} m={STEEL} />
+    </group>
+  );
+}
+
+function Vanity({ it }: { it: Item }) {
+  const { w: W, d: D, h: H } = it;
+  const { cabinet, basin, tap } = it.parts;
+  const r = Math.min(W, D) * 0.36;
+  const bowl = lathe(
+    [
+      [0, 0],
+      ...smoothProfile(
+        [
+          [r * 0.45, 0],
+          [r * 0.8, 0.025],
+          [r, 0.09],
+          [r, 0.13],
+          [r * 0.95, 0.135],
+          [r * 0.9, 0.11],
+          [r * 0.6, 0.04],
+        ],
+        5,
+      ),
+      [0, 0.03],
+    ],
+    48,
+  );
+  return (
+    <group>
+      <Cabinet it={{ ...it, h: H - 0.04 }} body={cabinet} drawers={2} />
+      <G geo={slab(W, D, 0.03, 0.01, 0, 0.006)} m={basin} p={[0, H - 0.04, 0]} />
+      <G geo={bowl} m={basin} p={[0, H - 0.01, 0.03]} />
+      <Gooseneck p={[0, H - 0.01, -D / 2 + 0.06]} m={tap} reach={r * 0.9} h={0.28} />
+      <B p={[0, 1.45, -D / 2 + 0.01]} s={[W * 0.8, 0.7, 0.02]} m={{ kind: "metal", color: "#e8f1f5" }} />
+    </group>
+  );
+}
+
+function Shower({ it }: { it: Item }) {
+  const { w: W, d: D, h: H } = it;
+  const { glass, frame } = it.parts;
+  return (
+    <group>
+      <G geo={slab(W, D, 0.06, 0.02, 0, 0.01)} m={{ kind: "ceramic", color: "#f3f1ec" }} />
+      <C p={[0, 0.061, 0]} r={0.05} h={0.002} m={STEEL} />
+      <B p={[W / 2 - 0.005, H / 2, 0]} s={[0.01, H, D]} m={glass} />
+      <B p={[0, H / 2, D / 2 - 0.005]} s={[W, H, 0.01]} m={glass} />
+      <B p={[0, H, D / 2]} s={[W, 0.02, 0.02]} m={frame} />
+      <B p={[W / 2, H, 0]} s={[0.02, 0.02, D]} m={frame} />
+      <G geo={tube([[-W / 2 + 0.01, 1.0, -D / 2 + 0.2], [-W / 2 + 0.01, H - 0.1, -D / 2 + 0.2], [-W / 2 + 0.15, H - 0.05, -D / 2 + 0.2], [-W / 2 + 0.25, H - 0.08, -D / 2 + 0.2]], 0.01)} m={frame} />
+      <C p={[-W / 2 + 0.27, H - 0.1, -D / 2 + 0.2]} r={0.1} h={0.015} m={frame} />
+    </group>
+  );
+}
+
+function Tub({ it }: { it: Item }) {
+  const { w: W, d: D, h: H } = it;
+  const { body } = it.parts;
+  return (
+    <group>
+      <G geo={slab(W, D, H, 0.14, 0.07, 0.025)} m={body} />
+      <G geo={slab(W - 0.1, D - 0.1, 0.08, 0.12, 0, 0.02)} m={body} tint={-0.03} />
+      <Gooseneck p={[-W / 2 + 0.04, H, 0]} m={STEEL} reach={0.1} h={0.14} />
+    </group>
+  );
+}
+
+/** An open lamp shade (no top or bottom), lit from inside. */
+function Shade({ y0, y1, r0, r1, m }: { y0: number; y1: number; r0: number; r1: number; m: PartMaterial }) {
+  const geo = lathe(
+    [
+      [r0, y0],
+      [r0 * 0.995, y0 + 0.006],
+      [r1 * 1.005, y1 - 0.006],
+      [r1, y1],
+    ],
+    48,
+  );
+  return <G geo={geo} m={m} glow double />;
+}
+
+function FloorLamp({ it }: { it: Item }) {
+  const { w: W, h: H } = it;
+  const { shade, stand } = it.parts;
+  const base = lathe(
+    [
+      [0, 0],
+      [W * 0.38, 0],
+      [W * 0.38, 0.012],
+      [W * 0.3, 0.028],
+      [0.03, 0.04],
+      [0, 0.04],
+    ],
+    40,
+  );
+  return (
+    <group>
+      <G geo={base} m={stand} />
+      <C p={[0, (H - 0.25) / 2, 0]} r={0.011} h={H - 0.25} m={stand} seg={10} />
+      <Shade y0={H - 0.36} y1={H - 0.04} r0={W / 2} r1={W * 0.36} m={shade} />
+      <G geo={tube([[-W * 0.35, H - 0.05, 0], [0, H - 0.02, 0], [W * 0.35, H - 0.05, 0]], 0.004, 12, 6)} m={stand} />
+      <S p={[0, H - 0.25, 0]} r={0.04} m={{ kind: "glass", color: "#fff1c4" }} glow />
+    </group>
+  );
+}
+
+function TableLamp({ it }: { it: Item }) {
+  const { w: W, h: H } = it;
+  const { shade, base } = it.parts;
+  const k = H / 0.5;
+  const jar = lathe(
+    [
+      [0, 0],
+      ...smoothProfile(
+        [
+          [W * 0.2, 0],
+          [W * 0.24, 0.012 * k],
+          [W * 0.34, 0.07 * k],
+          [W * 0.36, 0.13 * k],
+          [W * 0.28, 0.21 * k],
+          [W * 0.12, 0.25 * k],
+          [W * 0.1, 0.27 * k],
+        ],
+        5,
+      ),
+      [0, 0.27 * k],
+    ],
+    40,
+  );
+  return (
+    <group>
+      <G geo={jar} m={base} />
+      <C p={[0, 0.27 * k + 0.03, 0]} r={0.012} h={0.06} m={{ kind: "brass", color: "#b8913a" }} seg={10} />
+      <Shade y0={H - 0.21} y1={H - 0.02} r0={W / 2} r1={W * 0.34} m={shade} />
+      <S p={[0, H - 0.12, 0]} r={0.03} m={{ kind: "glass", color: "#fff1c4" }} glow />
+      <S p={[0, H + 0.005, 0]} r={0.012} m={{ kind: "brass", color: "#b8913a" }} />
+    </group>
+  );
+}
+
+function Pendant({ it, lantern = false }: { it: Item; lantern?: boolean }) {
+  const { w: W, h: H } = it;
+  const { shade, glass } = it.parts;
+  const drop = 0.6;
+  const dome = lathe(
+    smoothProfile(
+      [
+        [W / 2, 0],
+        [W * 0.47, H * 0.25],
+        [W * 0.34, H * 0.62],
+        [0.07, H * 0.92],
+        [0.03, H],
+      ],
+      6,
+    ),
+    48,
+  );
+  return (
+    <group>
+      <C p={[0, H + drop / 2 - 0.05, 0]} r={0.004} h={drop + 0.1} m={{ kind: "metal", color: "#222222" }} seg={6} />
+      {lantern ? (
+        <>
+          <G geo={lathe([[0, H - 0.04], [W * 0.55, H - 0.04], [W * 0.3, H + 0.02], [0.02, H + 0.05], [0, H + 0.05]], 4)} m={shade} rot={[0, Math.PI / 4, 0]} />
+          <B p={[0, 0.015, 0]} s={[W, 0.03, W]} m={shade} />
+          {corners(W, W, 0.01).map(([x, z]) => (
+            <B key={`${x}${z}`} p={[x, H / 2, z]} s={[0.02, H - 0.04, 0.02]} m={shade} />
+          ))}
+          <B p={[0, H / 2, 0]} s={[W - 0.04, H - 0.06, W - 0.04]} m={glass} />
+          <S p={[0, H / 2, 0]} r={0.035} m={{ kind: "glass", color: "#fff1c4" }} glow />
+        </>
+      ) : (
+        <>
+          <G geo={dome} m={shade} double />
+          <S p={[0, 0.07, 0]} r={0.05} m={{ kind: "glass", color: "#fff1c4" }} glow />
+        </>
+      )}
+    </group>
+  );
+}
+
+const PLANTS: PlantKind[] = ["split", "broad", "long"];
+
+function Plant({ it }: { it: Item }) {
+  const { w: W, h: H } = it;
+  const { pot, leaves } = it.parts;
+  const potH = Math.min(0.42, H * 0.3);
+  const seed = hashString(it.id);
+  const kind = H < 0.7 ? "broad" : PLANTS[seed % PLANTS.length];
+  const potGeo = lathe(
+    [
+      [0, 0],
+      ...smoothProfile(
+        [
+          [W * 0.24, 0],
+          [W * 0.26, 0.015],
+          [W * 0.33, potH * 0.8],
+          [W * 0.36, potH * 0.86],
+          [W * 0.36, potH],
+          [W * 0.33, potH],
+          [W * 0.31, potH * 0.88],
+        ],
+        4,
+      ),
+      [0, potH * 0.88],
+    ],
+    40,
+  );
+  const { leaves: lg, stems } = foliage(W, H, potH * 0.88, seed % 1000, kind);
+  return (
+    <group>
+      <G geo={potGeo} m={pot} />
+      <C p={[0, potH * 0.885, 0]} r={W * 0.31} h={0.004} m={{ kind: "wood", color: "#3a2a1e" }} seg={32} />
+      <G geo={lg} m={leaves} />
+      <G geo={stems} m={leaves} tint={-0.2} />
+    </group>
+  );
+}
+
+function Curtains({ it }: { it: Item }) {
+  const { w: W, h: H } = it;
+  const { fabric, rod } = it.parts;
+  const panel = W * 0.32;
+  const seed = hashString(it.id);
+  return (
+    <group>
+      <C p={[0, H, 0]} r={0.014} h={W + 0.2} m={rod} rot={ROUND} seg={12} />
+      {[-1, 1].map((sx) => (
+        <group key={sx}>
+          <S p={[sx * (W / 2 + 0.11), H, 0]} r={0.028} m={rod} />
+          <G geo={curtainPanel(panel, H - 0.04, 5, seed + sx)} m={fabric} double p={[sx * (W / 2 - panel / 2), 0, 0]} rot={[0, sx < 0 ? 0 : Math.PI, 0]} />
+          {Array.from({ length: 6 }).map((_, i) => (
+            <mesh key={i} position={[sx * (W / 2 - panel + (panel / 5) * i), H, 0]} rotation={[0, Math.PI / 2, 0]}>
+              <torusGeometry args={[0.022, 0.003, 6, 16]} />
+              <M p={rod} />
+            </mesh>
+          ))}
+        </group>
+      ))}
+    </group>
+  );
+}
+
+function Pouf({ it }: { it: Item }) {
+  const { w: W, h: H } = it;
+  const R = W / 2;
+  const geo = lathe(
+    [
+      [0, 0],
+      ...smoothProfile(
+        [
+          [R * 0.85, 0],
+          [R * 0.97, H * 0.12],
+          [R, H * 0.5],
+          [R * 0.97, H * 0.88],
+          [R * 0.86, H],
+          [R * 0.4, H * 1.03],
+        ],
+        5,
+      ),
+      [0, H * 1.03],
+    ],
+    48,
+  );
+  return (
+    <group>
+      <G geo={geo} m={it.parts.body} />
+      {[H * 0.075, H * 0.94].map((y) => (
+        <mesh key={y} position={[0, y, 0]} rotation={[Math.PI / 2, 0, 0]}>
+          <torusGeometry args={[R * 0.93, 0.008, 8, 48]} />
+          <M p={it.parts.body} tint={-0.12} />
+        </mesh>
+      ))}
+    </group>
+  );
+}
+
+function Chowki({ it }: { it: Item }) {
+  const { w: W, d: D, h: H } = it;
+  const { top, legs } = it.parts;
+  const t = 0.045;
+  return (
+    <group>
+      <G geo={slab(W, D, t, 0.015, 0, 0.01)} m={top} p={[0, H - t, 0]} />
+      <B p={[0, H - t - 0.025, 0]} s={[W - 0.06, 0.05, D - 0.06]} m={top} tint={-0.1} />
+      {corners(W, D, 0.055).map(([x, z]) => (
+        <G key={`${x}${z}`} geo={turnedLeg(H - t, 0.03)} m={legs} p={[x, 0, z]} />
+      ))}
     </group>
   );
 }
@@ -410,210 +1077,28 @@ function TVUnit({ it }: { it: Item }) {
   );
 }
 
-function Counter({ it }: { it: Item }) {
+function Mandir({ it }: { it: Item }) {
   const { w: W, d: D, h: H } = it;
-  const { cabinets, top, handles } = it.parts;
-  const n = Math.max(2, Math.round(W / 0.6));
-  const cw = W / n;
+  const { frame, accents } = it.parts;
+  const baseH = 0.7;
+  const shrineH = H - baseH - 0.28;
   return (
     <group>
-      <B p={[0, 0.05, 0.03]} s={[W, 0.1, D - 0.06]} m={cabinets} tint={-0.3} />
-      <B p={[0, 0.1 + (H - 0.14) / 2, 0]} s={[W, H - 0.14, D]} m={cabinets} />
-      {Array.from({ length: n }).map((_, i) => (
-        <group key={i}>
-          {i > 0 && <B p={[-W / 2 + cw * i, 0.1 + (H - 0.14) / 2, D / 2 + 0.001]} s={[0.008, H - 0.16, 0.004]} m={cabinets} tint={-0.35} />}
-          <B p={[-W / 2 + cw * (i + 0.5), H - 0.12, D / 2 + 0.012]} s={[0.16, 0.015, 0.02]} m={handles} />
-        </group>
+      <Cabinet it={{ ...it, h: baseH }} body={frame} handles={accents} drawers={2} />
+      <B p={[0, baseH + 0.02, 0]} s={[W + 0.04, 0.04, D + 0.04]} m={frame} tint={-0.08} />
+      <B p={[0, baseH + shrineH / 2, -D / 2 + 0.02]} s={[W, shrineH, 0.04]} m={frame} tint={0.08} />
+      {[-1, 1].map((sx) => (
+        <C key={sx} p={[sx * (W / 2 - 0.06), baseH + shrineH / 2, D / 2 - 0.06]} r={0.035} h={shrineH} m={accents} />
       ))}
-      <B p={[0, H - 0.02, 0.01]} s={[W + 0.02, 0.04, D + 0.02]} m={top} />
-      {/* Hob and sink */}
-      <B p={[-W / 2 + 0.45, H + 0.005, 0.02]} s={[0.6, 0.01, 0.45]} m={{ kind: "lacquer", color: "#111111" }} />
-      {[
-        [-0.13, -0.1],
-        [0.13, -0.1],
-        [-0.13, 0.12],
-        [0.13, 0.12],
-      ].map(([dx, dz]) => (
-        <C key={`${dx}${dz}`} p={[-W / 2 + 0.45 + dx, H + 0.015, 0.02 + dz]} r={0.07} h={0.01} m={{ kind: "metal", color: "#444444" }} seg={16} />
-      ))}
-      <B p={[W / 2 - 0.5, H - 0.005, 0.02]} s={[0.55, 0.02, 0.4]} m={{ kind: "metal", color: "#b0b0b0" }} />
-      <C p={[W / 2 - 0.5, H + 0.12, -D / 2 + 0.08]} r={0.012} h={0.25} m={{ kind: "metal", color: "#d0d0d0" }} seg={8} />
-    </group>
-  );
-}
-
-function Fridge({ it }: { it: Item }) {
-  const { w: W, d: D, h: H } = it;
-  const { body } = it.parts;
-  return (
-    <group>
-      <B p={[0, H / 2, 0]} s={[W, H, D]} m={body} />
-      <B p={[0, H * 0.62, D / 2 + 0.001]} s={[W - 0.02, 0.008, 0.004]} m={body} tint={-0.4} />
-      <B p={[-W / 2 + 0.07, H * 0.8, D / 2 + 0.025]} s={[0.025, 0.35, 0.03]} m={body} tint={-0.2} />
-      <B p={[-W / 2 + 0.07, H * 0.42, D / 2 + 0.025]} s={[0.025, 0.4, 0.03]} m={body} tint={-0.2} />
-    </group>
-  );
-}
-
-function Toilet({ it }: { it: Item }) {
-  const { d: D } = it;
-  const { body } = it.parts;
-  return (
-    <group>
-      <C p={[0, 0.2, 0.06]} r={0.15} r2={0.19} h={0.4} m={body} />
-      <mesh position={[0, 0.41, 0.06]} scale={[1, 1, 1.25]} castShadow>
-        <torusGeometry args={[0.16, 0.025, 10, 30]} />
-        <M p={body} />
+      <B p={[0, baseH + shrineH + 0.03, 0]} s={[W, 0.06, D]} m={frame} />
+      <mesh position={[0, baseH + shrineH + 0.06, 0]} castShadow>
+        <sphereGeometry args={[Math.min(W, D) * 0.45, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2]} />
+        <M p={frame} />
       </mesh>
-      <B p={[0, 0.58, -D / 2 + 0.1]} s={[0.4, 0.36, 0.18]} m={body} />
-    </group>
-  );
-}
-
-function Vanity({ it }: { it: Item }) {
-  const { w: W, d: D, h: H } = it;
-  const { cabinet, basin, tap } = it.parts;
-  return (
-    <group>
-      <Cabinet it={{ ...it, h: H - 0.12 }} body={cabinet} drawers={2} />
-      <B p={[0, H - 0.08, 0]} s={[W, 0.04, D]} m={basin} />
-      <C p={[0, H - 0.01, 0.04]} r={Math.min(W, D) * 0.32} r2={Math.min(W, D) * 0.36} h={0.12} m={basin} />
-      <C p={[0, H + 0.08, -D / 2 + 0.08]} r={0.015} h={0.22} m={tap} seg={10} />
-      <B p={[0, H + 0.18, -D / 2 + 0.13]} s={[0.025, 0.025, 0.12]} m={tap} />
-      <B p={[0, 1.45, -D / 2 + 0.01]} s={[W * 0.8, 0.7, 0.02]} m={{ kind: "metal", color: "#e8f1f5" }} />
-    </group>
-  );
-}
-
-function Shower({ it }: { it: Item }) {
-  const { w: W, d: D, h: H } = it;
-  const { glass, frame } = it.parts;
-  return (
-    <group>
-      <B p={[0, 0.03, 0]} s={[W, 0.06, D]} m={{ kind: "ceramic", color: "#f3f1ec" }} />
-      <B p={[W / 2 - 0.005, H / 2, 0]} s={[0.01, H, D]} m={glass} />
-      <B p={[0, H / 2, D / 2 - 0.005]} s={[W, H, 0.01]} m={glass} />
-      <B p={[0, H, D / 2]} s={[W, 0.02, 0.02]} m={frame} />
-      <B p={[W / 2, H, 0]} s={[0.02, 0.02, D]} m={frame} />
-      <C p={[-W / 2 + 0.2, H - 0.05, -D / 2 + 0.2]} r={0.1} h={0.02} m={frame} />
-    </group>
-  );
-}
-
-function Tub({ it }: { it: Item }) {
-  const { w: W, d: D, h: H } = it;
-  const { body } = it.parts;
-  const t = 0.07;
-  return (
-    <group>
-      <B p={[0, 0.06, 0]} s={[W, 0.12, D]} m={body} />
-      <B p={[0, H / 2, -D / 2 + t / 2]} s={[W, H, t]} m={body} />
-      <B p={[0, H / 2, D / 2 - t / 2]} s={[W, H, t]} m={body} />
-      <B p={[-W / 2 + t / 2, H / 2, 0]} s={[t, H, D]} m={body} />
-      <B p={[W / 2 - t / 2, H / 2, 0]} s={[t, H, D]} m={body} />
-    </group>
-  );
-}
-
-function FloorLamp({ it }: { it: Item }) {
-  const { w: W, h: H } = it;
-  const { shade, stand } = it.parts;
-  return (
-    <group>
-      <C p={[0, 0.015, 0]} r={W * 0.4} h={0.03} m={stand} />
-      <C p={[0, H / 2, 0]} r={0.012} h={H - 0.1} m={stand} seg={8} />
-      <C p={[0, H - 0.15, 0]} r={W / 2} r2={W * 0.32} h={0.3} m={shade} glow />
-    </group>
-  );
-}
-
-function TableLamp({ it }: { it: Item }) {
-  const { w: W, h: H } = it;
-  const { shade, base } = it.parts;
-  return (
-    <group>
-      <S p={[0, 0.12, 0]} r={W * 0.35} m={base} scale={[1, 1.1, 1]} />
-      <C p={[0, H * 0.45, 0]} r={0.01} h={0.15} m={base} seg={6} />
-      <C p={[0, H - 0.1, 0]} r={W / 2} r2={W * 0.32} h={0.2} m={shade} glow />
-    </group>
-  );
-}
-
-function Pendant({ it, lantern = false }: { it: Item; lantern?: boolean }) {
-  const { w: W, h: H } = it;
-  const { shade, glass } = it.parts;
-  const drop = 0.6;
-  return (
-    <group>
-      <C p={[0, H + drop / 2 - 0.05, 0]} r={0.004} h={drop + 0.1} m={{ kind: "metal", color: "#222222" }} seg={4} />
-      {lantern ? (
-        <>
-          <B p={[0, H - 0.02, 0]} s={[W, 0.03, W]} m={shade} />
-          <B p={[0, 0.015, 0]} s={[W, 0.03, W]} m={shade} />
-          {[
-            [-1, -1],
-            [-1, 1],
-            [1, -1],
-            [1, 1],
-          ].map(([sx, sz]) => (
-            <B key={`${sx}${sz}`} p={[(sx * W) / 2, H / 2, (sz * W) / 2]} s={[0.02, H, 0.02]} m={shade} />
-          ))}
-          <B p={[0, H / 2, 0]} s={[W - 0.04, H - 0.06, W - 0.04]} m={glass} />
-        </>
-      ) : (
-        <>
-          <mesh position={[0, H / 2, 0]} castShadow>
-            <cylinderGeometry args={[0.05, W / 2, H, 32, 1, true]} />
-            <meshStandardMaterial color={shade.color} metalness={0.8} roughness={0.3} side={THREE.DoubleSide} />
-          </mesh>
-          <S p={[0, 0.06, 0]} r={0.05} m={{ kind: "glass", color: "#fff1c4" }} glow />
-        </>
-      )}
-    </group>
-  );
-}
-
-function Rug({ it, round = false }: { it: Item; round?: boolean }) {
-  const { w: W, d: D } = it;
-  const { field, border } = it.parts;
-  const b = 0.12;
-  if (round)
-    return (
-      <group>
-        <C p={[0, 0.004, 0]} r={W / 2} h={0.008} m={border} seg={48} />
-        <C p={[0, 0.009, 0]} r={W / 2 - b} h={0.008} m={field} seg={48} />
-      </group>
-    );
-  return (
-    <group>
-      <B p={[0, 0.004, 0]} s={[W, 0.008, D]} m={border} />
-      <B p={[0, 0.009, 0]} s={[W - b * 2, 0.008, D - b * 2]} m={field} />
-      <B p={[0, 0.0135, 0]} s={[W - b * 3.2, 0.002, D - b * 3.2]} m={field} tint={0.12} />
-      <B p={[0, 0.015, 0]} s={[W - b * 3.6, 0.002, D - b * 3.6]} m={field} />
-    </group>
-  );
-}
-
-function Plant({ it }: { it: Item }) {
-  const { w: W, h: H } = it;
-  const { pot, leaves } = it.parts;
-  const potH = H * 0.3;
-  const blobs = useMemo(() => {
-    let seed = 11;
-    const r = () => ((seed = (seed * 9301 + 49297) % 233280) / 233280);
-    return Array.from({ length: 9 }).map(() => ({
-      p: [(r() - 0.5) * W * 0.6, potH + H * 0.2 + r() * H * 0.5, (r() - 0.5) * W * 0.6] as V3,
-      r: W * (0.18 + r() * 0.14),
-      t: (r() - 0.5) * 0.3,
-    }));
-  }, [W, H, potH]);
-  return (
-    <group>
-      <C p={[0, potH / 2, 0]} r={W * 0.28} r2={W * 0.36} h={potH} m={pot} />
-      <C p={[0, potH * 0.7, 0]} r={0.012} h={H * 0.5} m={{ kind: "wood", color: "#5f412d" }} seg={6} />
-      {blobs.map((b, i) => (
-        <S key={i} p={b.p} r={b.r} m={leaves} tint={b.t} scale={[1, 0.8, 1]} />
-      ))}
+      <C p={[0, H - 0.04, 0]} r={0.01} r2={0.03} h={0.1} m={accents} />
+      <S p={[0, baseH + 0.14, 0]} r={0.08} m={accents} scale={[1, 1.3, 1]} />
+      <C p={[-0.2, baseH + 0.06, 0.08]} r={0.03} r2={0.04} h={0.04} m={accents} glow />
+      <C p={[0.2, baseH + 0.06, 0.08]} r={0.03} r2={0.04} h={0.04} m={accents} glow />
     </group>
   );
 }
@@ -660,47 +1145,23 @@ function Shelf({ it }: { it: Item }) {
   );
 }
 
-function Curtains({ it }: { it: Item }) {
-  const { w: W, h: H } = it;
-  const { fabric, rod } = it.parts;
-  const panel = W * 0.28;
-  const folds = 6;
+function Rug({ it, round = false }: { it: Item; round?: boolean }) {
+  const { w: W, d: D } = it;
+  const { field, border } = it.parts;
+  const b = 0.12;
+  if (round)
+    return (
+      <group>
+        <C p={[0, 0.004, 0]} r={W / 2} h={0.008} m={border} seg={48} />
+        <C p={[0, 0.009, 0]} r={W / 2 - b} h={0.008} m={field} seg={48} />
+      </group>
+    );
   return (
     <group>
-      <C p={[0, H, 0]} r={0.015} h={W + 0.2} m={rod} rot={ROUND} seg={8} />
-      {[-1, 1].map((sx) => (
-        <group key={sx} position={[sx * (W / 2 - panel / 2), 0, 0]}>
-          {Array.from({ length: folds }).map((_, i) => (
-            <mesh key={i} position={[-panel / 2 + (panel / folds) * (i + 0.5), H / 2, 0]} scale={[1, 1, 0.5]} castShadow>
-              <cylinderGeometry args={[panel / folds / 1.6, panel / folds / 1.6, H - 0.02, 10]} />
-              <M p={fabric} tint={i % 2 ? -0.05 : 0.02} />
-            </mesh>
-          ))}
-        </group>
-      ))}
-    </group>
-  );
-}
-
-function Pouf({ it }: { it: Item }) {
-  return <C p={[0, it.h / 2, 0]} r={it.w / 2} r2={it.w / 2 - 0.03} h={it.h} m={it.parts.body} seg={32} />;
-}
-
-function Chowki({ it }: { it: Item }) {
-  const { w: W, d: D, h: H } = it;
-  const { top, legs } = it.parts;
-  return (
-    <group>
-      <B p={[0, H - 0.025, 0]} s={[W, 0.05, D]} m={top} />
-      <B p={[0, H - 0.07, 0]} s={[W - 0.06, 0.04, D - 0.06]} m={top} tint={-0.1} />
-      {[
-        [-1, -1],
-        [-1, 1],
-        [1, -1],
-        [1, 1],
-      ].map(([sx, sz]) => (
-        <C key={`${sx}${sz}`} p={[sx * (W / 2 - 0.06), (H - 0.05) / 2, sz * (D / 2 - 0.06)]} r={0.03} r2={0.04} h={H - 0.05} m={legs} seg={8} />
-      ))}
+      <B p={[0, 0.004, 0]} s={[W, 0.008, D]} m={border} />
+      <B p={[0, 0.009, 0]} s={[W - b * 2, 0.008, D - b * 2]} m={field} />
+      <B p={[0, 0.0135, 0]} s={[W - b * 3.2, 0.002, D - b * 3.2]} m={field} tint={0.12} />
+      <B p={[0, 0.015, 0]} s={[W - b * 3.6, 0.002, D - b * 3.6]} m={field} />
     </group>
   );
 }
@@ -723,7 +1184,7 @@ function Crockery({ it }: { it: Item }) {
 
 function WallCabinets({ it }: { it: Item }) {
   const { body, handles } = { body: it.parts.cabinets, handles: it.parts.handles };
-  return <Wardrobe it={{ ...it, parts: { body, handles } }} />;
+  return <Wardrobe it={{ ...it, parts: { body, handles } }} plinth={false} />;
 }
 
 function Cutout({ it }: { it: Item }) {

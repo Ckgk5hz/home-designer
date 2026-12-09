@@ -105,13 +105,68 @@ function shade(hex: string, amt: number) {
   return c;
 }
 
+/** Smooth value noise, for wood grain. */
+function noise2(seed: number) {
+  const r = rng(seed);
+  const N = 256;
+  const t = Array.from({ length: N * N }, () => r());
+  const at = (x: number, y: number) => t[((y % N) + N) % N * N + (((x % N) + N) % N)];
+  return (x: number, y: number) => {
+    const xi = Math.floor(x);
+    const yi = Math.floor(y);
+    const fx = x - xi;
+    const fy = y - yi;
+    const sx = fx * fx * (3 - 2 * fx);
+    const sy = fy * fy * (3 - 2 * fy);
+    const a = at(xi, yi) + (at(xi + 1, yi) - at(xi, yi)) * sx;
+    const b = at(xi, yi + 1) + (at(xi + 1, yi + 1) - at(xi, yi + 1)) * sx;
+    return a + (b - a) * sy;
+  };
+}
+
+/**
+ * Long-grain timber for furniture: growth rings bent by slow noise, fine fibres and a few
+ * darker streaks, running along the texture's width.
+ */
+function woodGrain(hex: string) {
+  const W = 512;
+  const H = 256;
+  const c = canvas(W);
+  c.height = H;
+  const ctx = c.getContext("2d")!;
+  const img = ctx.createImageData(W, H);
+  const n = noise2(5);
+  const base = new THREE.Color(hex);
+  const dark = base.clone().lerp(new THREE.Color("#000000"), 0.32);
+  const light = base.clone().lerp(new THREE.Color("#ffffff"), 0.1);
+  const out = new THREE.Color();
+  const srgb = { r: 0, g: 0, b: 0 };
+  for (let y = 0; y < H; y++)
+    for (let x = 0; x < W; x++) {
+      const warp = n(x / 160, y / 60) * 9 + n(x / 40, y / 20) * 1.5;
+      const ring = 0.5 + 0.5 * Math.sin((y + warp) * 0.22);
+      const late = Math.pow(ring, 8);
+      const fibre = n(x / 2.5, y * 1.6) * 0.5;
+      const streak = Math.max(0, n(x / 260, y / 5) - 0.6) * 0.8;
+      const t = Math.min(1, late * 0.4 + fibre * 0.3 + streak);
+      out.copy(light).lerp(dark, t).getRGB(srgb, THREE.SRGBColorSpace);
+      const i = (y * W + x) * 4;
+      img.data[i] = srgb.r * 255;
+      img.data[i + 1] = srgb.g * 255;
+      img.data[i + 2] = srgb.b * 255;
+      img.data[i + 3] = 255;
+    }
+  ctx.putImageData(img, 0, 0);
+  return c;
+}
+
 const texCache = new Map<string, THREE.CanvasTexture>();
 function patternTexture(p: PartMaterial): THREE.Texture | null {
   let key: string;
   let make: () => HTMLCanvasElement;
   if (p.kind === "wood") {
     key = `wood:${p.color}`;
-    make = () => floorTexture({ material: "wood", color: p.color, color2: p.color, grout: "#000", size: 0.06, layout: "grid" }).canvas;
+    make = () => woodGrain(p.color);
   } else if (p.kind === "marble") {
     key = `marble:${p.color}`;
     make = () => floorTexture({ material: "marble", color: p.color, color2: p.color, grout: p.color, size: 0.8, layout: "grid" }).canvas;
@@ -138,8 +193,8 @@ const matCache = new Map<string, THREE.Material>();
  * The material for one part. `tint` lightens (+) or darkens (-) it, `glow` makes lamp shades and
  * diyas give off light, and `print` is a picture repeated across the fabric.
  */
-export function partMaterial(p: PartMaterial, tint = 0, glow = false, print: THREE.Texture | null = null): THREE.Material {
-  const key = `${p.kind}|${p.color}|${tint}|${glow ? 1 : 0}|${print ? `${print.uuid}:${p.imageScale ?? 0.5}` : ""}`;
+export function partMaterial(p: PartMaterial, tint = 0, glow = false, print: THREE.Texture | null = null, double = false): THREE.Material {
+  const key = `${p.kind}|${p.color}|${tint}|${glow ? 1 : 0}|${print ? `${print.uuid}:${p.imageScale ?? 0.5}` : ""}|${double ? 2 : 1}`;
   const hit = matCache.get(key);
   if (hit) return hit;
   const color = shade(p.color, tint);
@@ -247,6 +302,7 @@ export function partMaterial(p: PartMaterial, tint = 0, glow = false, print: THR
         m = new THREE.MeshStandardMaterial({ color, roughness: 0.7, side: THREE.DoubleSide });
         break;
     }
+  if (double) m.side = THREE.DoubleSide;
   matCache.set(key, m);
   return m;
 }
