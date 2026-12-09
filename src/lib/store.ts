@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { persistStorage } from "./storage";
 import { MIN_ROOM, OPENING_DEFAULTS, presetFor } from "./catalog";
 import { clampOpening, wallLength } from "./geometry";
 import { DEFAULT_FINISHES } from "./finishes";
@@ -405,6 +406,7 @@ export const useStore = create<State>()(
     }),
     {
       name: "home-designer-v1",
+      storage: persistStorage,
       version: 3,
       migrate: (persisted, version) => {
         const state = persisted as { rooms?: (Room & { floorColor?: string; wallColor?: string })[] };

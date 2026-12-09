@@ -66,6 +66,15 @@ A web app for designing a home together: drag in rooms, style them, bring in rea
 - Windows have frames, glazing bars, a transom, inside sills, outside drip ledges and thin reflective glass; doors have casings on both faces, lined jambs, a panelled leaf and brass lever handles; open entries get casings
 - Painted skirting boards run along every wall; the home sits on a stone plinth in a lawn
 
+## Fast and installable
+
+- The first page load dropped from 310 kB to 138 kB of JavaScript: the 3D viewer, shopping list and share dialog load on demand, and the 3D view is prefetched while the browser is idle
+- The 3D scene only draws when something changes (camera, edits, time of day) instead of 60 times a second, which saves battery on laptops and phones
+- Resolution adapts to the device: it drops while you orbit and on slow GPUs, then sharpens again when the camera stops
+- Saving to the browser is batched (every 400 ms, and when you leave the tab) instead of on every drag step
+- If the graphics card resets, the view says so and recovers; if 3D fails, the 2D plan keeps working
+- App icon, home-screen manifest, social share image, loading, error and not-found pages, and security headers
+
 ## Run it
 
 ```bash

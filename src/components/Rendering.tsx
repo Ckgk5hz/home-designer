@@ -4,7 +4,7 @@ import { Environment, Lightformer, SoftShadows } from "@react-three/drei";
 import { useFrame, useThree } from "@react-three/fiber";
 import { Bloom, EffectComposer, N8AO, SMAA, ToneMapping, Vignette } from "@react-three/postprocessing";
 import { ToneMappingMode } from "postprocessing";
-import { useEffect, useMemo } from "react";
+import { useEffect, useMemo, useState } from "react";
 import * as THREE from "three";
 import { daylight } from "@/lib/daylight";
 import { QUALITY } from "@/lib/quality";
@@ -17,13 +17,25 @@ export interface Bounds {
   size: number;
 }
 
+/** `value`, once it has stopped changing for `ms`. */
+function useSettled<T>(value: T, ms: number) {
+  const [settled, setSettled] = useState(value);
+  useEffect(() => {
+    const t = setTimeout(() => setSettled(value), ms);
+    return () => clearTimeout(t);
+  }, [value, ms]);
+  return settled;
+}
+
 /**
  * Image-based lighting built from glowing panels in a tiny offscreen scene (no HDR download):
  * the sky overhead, the sun's disc, a warm floor bounce, and lamp glow after dark. It gives every
  * glossy surface something believable to reflect and fills shadows with soft colour.
  */
 function SkyEnvironment({ indoors }: { indoors: boolean }) {
-  const hour = useStore((s) => s.hour);
+  // The sun follows the slider live; the reflection map is re-baked only once the slider rests,
+  // since each bake renders six cube faces and filters them.
+  const hour = useSettled(useStore((s) => s.hour), 250);
   const quality = useStore((s) => s.quality);
   const lit = useLit();
   const bucket = Math.round(hour * 4) / 4;

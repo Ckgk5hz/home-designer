@@ -63,12 +63,4 @@ export function daylight(hour: number): Daylight {
   };
 }
 
-export function formatHour(h: number) {
-  const hh = Math.floor(h);
-  const mm = Math.round((h - hh) * 60);
-  const ampm = hh >= 12 ? "PM" : "AM";
-  const h12 = ((hh + 11) % 12) + 1;
-  return `${h12}:${String(mm).padStart(2, "0")} ${ampm}`;
-}
-
-export const LAMP_IDS = ["floorlamp", "tablelamp", "pendant", "lantern"];
+export { formatHour, LAMP_IDS, isNight } from "./time";

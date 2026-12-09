@@ -1,7 +1,7 @@
 "use client";
 
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
-import { OrbitControls, ContactShadows } from "@react-three/drei";
+import { AdaptiveDpr, ContactShadows, OrbitControls, PerformanceMonitor } from "@react-three/drei";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
@@ -371,6 +371,7 @@ function roomPose(r: Room) {
 /** Flies the camera to the focused room, or back to the whole home. */
 function CameraRig({ focus, bounds }: { focus: Room | null; bounds: Bounds }) {
   const camera = useThree((s) => s.camera);
+  const invalidate = useThree((s) => s.invalidate);
   const controls = useThree((s) => s.controls) as OrbitControlsImpl | null;
   const goal = useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null);
   const focusId = focus?.id ?? null;
@@ -379,6 +380,7 @@ function CameraRig({ focus, bounds }: { focus: Room | null; bounds: Bounds }) {
     // Re-aim only when the focused room changes, not on every edit.
     const room = focusId ? useStore.getState().rooms.find((r) => r.id === focusId) : null;
     goal.current = room ? roomPose(room) : overviewPose(bounds);
+    invalidate();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [focusId]);
 
@@ -392,6 +394,8 @@ function CameraRig({ focus, bounds }: { focus: Room | null; bounds: Bounds }) {
   useFrame((_, dt) => {
     const g = goal.current;
     if (!g || !controls) return;
+    // Rendering is on demand; ask for the next frame until the camera arrives.
+    invalidate();
     const k = 1 - Math.exp(-dt * 4.5);
     camera.position.lerp(g.pos, k);
     controls.target.lerp(g.target, k);
@@ -515,6 +519,9 @@ export default function View3D() {
   const select = useStore((s) => s.select);
   const walk = useStore((s) => s.view === "walk");
   const q = QUALITY[useStore((s) => s.quality)];
+  const [dpr, setDpr] = useState(q.dpr[1]);
+  const [lost, setLost] = useState(false);
+  useEffect(() => setDpr(q.dpr[1]), [q]);
   const focusRoomId = selection && selection.kind !== "item" ? selection.roomId : null;
   const focus = rooms.find((r) => r.id === focusRoomId) ?? null;
 
@@ -533,13 +540,33 @@ export default function View3D() {
   const start = useMemo(() => (focus ? roomPose(focus) : overviewPose(bounds)), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
+    <>
     <Canvas
+      frameloop="demand"
       shadows={q.softShadows ? true : "soft"}
-      dpr={q.dpr}
+      dpr={dpr}
+      performance={{ min: 0.5, max: 1, debounce: 250 }}
       camera={{ position: start.pos.toArray(), fov: 45, near: 0.05, far: 300 }}
       onPointerMissed={() => !walk && select(null)}
       gl={{ antialias: !q.post, powerPreference: "high-performance", stencil: false }}
+      onCreated={({ gl }) => {
+        const el = gl.domElement;
+        el.addEventListener("webglcontextlost", (e) => {
+          // Let the browser restore the context instead of failing for good.
+          e.preventDefault();
+          setLost(true);
+        });
+        el.addEventListener("webglcontextrestored", () => setLost(false));
+      }}
     >
+      {/* Measure real frame times and trade resolution for smoothness on slower GPUs. */}
+      <PerformanceMonitor
+        onChange={({ factor }) => setDpr(Math.round((q.dpr[0] + (q.dpr[1] - q.dpr[0]) * factor) * 10) / 10)}
+        flipflops={3}
+        onFallback={() => setDpr(q.dpr[0])}
+      />
+      {/* Drop resolution while the camera moves, restore it when still. */}
+      <AdaptiveDpr />
       <SceneLighting bounds={bounds} indoors={walk} />
       <Lamps rooms={rooms} />
       <Grounds rooms={rooms} bounds={bounds} />
@@ -569,10 +596,16 @@ export default function View3D() {
         <WalkControls key="walk" rooms={rooms} start={walkStart} />
       ) : (
         <>
-          <OrbitControls target={start.target} maxPolarAngle={Math.PI / 2.1} minDistance={1.5} maxDistance={60} makeDefault />
+          <OrbitControls target={start.target} maxPolarAngle={Math.PI / 2.1} minDistance={1.5} maxDistance={60} makeDefault regress />
           <CameraRig focus={focus} bounds={bounds} />
         </>
       )}
     </Canvas>
+    {lost && (
+      <div className="absolute inset-0 flex items-center justify-center bg-stone-900/40 text-sm text-white">
+        The graphics card reset. Restoring the 3D view…
+      </div>
+    )}
+    </>
   );
 }
