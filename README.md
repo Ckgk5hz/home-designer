@@ -13,6 +13,15 @@ A web app for designing a home together: drag in rooms, style them, bring in rea
 - 2D plan view and 3D orbit view, with a low-walls cutaway
 - Autosaves to the browser
 
+## Milestone 2: surfaces
+
+- Wall finishes: plain paint, stripes, damask, block print, trellis, exposed brick, wood panels, with pattern colour and scale
+- Six curated paint palettes (warm neutrals, festive, Scandi, earthy, pastels, bold) plus a custom colour picker
+- Floors: wood (oak, teak, sheesham, walnut, ebony, maple, whitewash, grey ash, with plank width), tiles (grid, checker, offset; size, two colours, grout), marble (Carrara, Makrana, Udaipur green and more), terrazzo, concrete, carpet
+- All textures are drawn procedurally at real-world scale and shared by the 2D plan and 3D view
+- Selecting a room flies the 3D camera in to it; walls between the camera and the room drop down, dollhouse style
+- Room inspector split into Style and Size & doors tabs
+
 ## Run it
 
 ```bash
