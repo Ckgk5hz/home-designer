@@ -2,7 +2,8 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
-import { useStore } from "@/lib/store";
+import { useStore, type LightsMode } from "@/lib/store";
+import { formatHour } from "@/lib/daylight";
 import Palette from "./Palette";
 import Inspector from "./Inspector";
 import PlanView from "./PlanView";
@@ -11,6 +12,73 @@ const View3D = dynamic(() => import("./View3D"), { ssr: false, loading: () => <L
 
 function Loading() {
   return <div className="flex h-full items-center justify-center text-sm text-stone-500">Loading 3D…</div>;
+}
+
+const TIMES: [number, string][] = [
+  [8, "Morning"],
+  [12.5, "Noon"],
+  [17.6, "Golden hour"],
+  [21, "Night"],
+];
+
+function TimeOfDay() {
+  const hour = useStore((s) => s.hour);
+  const setHour = useStore((s) => s.setHour);
+  const lights = useStore((s) => s.lights);
+  const setLights = useStore((s) => s.setLights);
+  return (
+    <div className="flex items-center gap-3">
+      <div className="flex items-center gap-2 rounded-lg bg-stone-100 px-2.5 py-1">
+        <span className="text-sm" aria-hidden>
+          {hour < 6.5 || hour > 19.3 ? "☾" : "☀"}
+        </span>
+        <input
+          aria-label="Time of day"
+          type="range"
+          min={5}
+          max={23.5}
+          step={0.25}
+          value={hour}
+          onChange={(e) => setHour(Number(e.target.value))}
+          className="w-32 accent-orange-500"
+        />
+        <span className="w-16 text-xs tabular-nums text-stone-700">{formatHour(hour)}</span>
+      </div>
+      <div className="hidden gap-1 xl:flex">
+        {TIMES.map(([h, label]) => (
+          <button
+            key={label}
+            onClick={() => setHour(h)}
+            className={`rounded-md px-2 py-1 text-xs ${Math.abs(hour - h) < 0.01 ? "bg-orange-100 text-orange-700" : "text-stone-500 hover:bg-stone-100"}`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      <label className="flex items-center gap-1.5 text-sm text-stone-600">
+        Lights
+        <select value={lights} onChange={(e) => setLights(e.target.value as LightsMode)} className="rounded-md border border-stone-200 bg-white px-1.5 py-0.5 text-sm">
+          <option value="auto">Auto</option>
+          <option value="on">On</option>
+          <option value="off">Off</option>
+        </select>
+      </label>
+    </div>
+  );
+}
+
+function WalkHint() {
+  const setView = useStore((s) => s.setView);
+  return (
+    <div className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center">
+      <div className="pointer-events-auto flex items-center gap-3 rounded-full bg-stone-900/80 px-4 py-2 text-xs text-white shadow-lg backdrop-blur">
+        <span>Drag to look · WASD or arrows to move · Shift to hurry · double-click the floor to walk there</span>
+        <button onClick={() => setView("3d")} className="rounded-full bg-white/15 px-2.5 py-0.5 hover:bg-white/25">
+          Exit (Esc)
+        </button>
+      </div>
+    </div>
+  );
 }
 
 function Toggle<T extends string>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
@@ -47,7 +115,11 @@ export default function Editor() {
       const target = e.target as HTMLElement;
       if (target.tagName === "INPUT" || target.tagName === "SELECT" || target.tagName === "TEXTAREA") return;
       const { selection, deleteRoom, deleteOpening, deleteItem, rotateItem, moveItem, duplicateItem, items, select } = useStore.getState();
-      if (e.key === "Escape") select(null);
+      if (e.key === "Escape") {
+        if (useStore.getState().view === "walk") useStore.getState().setView("3d");
+        else select(null);
+      }
+      if (useStore.getState().view === "walk") return;
       if ((e.key === "Delete" || e.key === "Backspace") && selection) {
         if (selection.kind === "opening") deleteOpening(selection.roomId, selection.openingId);
         else if (selection.kind === "item") deleteItem(selection.itemId);
@@ -82,13 +154,14 @@ export default function Editor() {
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-orange-500 text-white">⌂</span>
           <span className="font-semibold text-stone-800">Home Designer</span>
         </div>
-        <Toggle value={view} options={[["2d", "2D plan"], ["3d", "3D"]]} onChange={setView} />
+        <Toggle value={view} options={[["2d", "2D plan"], ["3d", "3D"], ["walk", "Walk"]]} onChange={setView} />
         {view === "3d" && (
           <label className="flex items-center gap-2 text-sm text-stone-600">
             <input type="checkbox" checked={cutaway} onChange={(e) => setCutaway(e.target.checked)} className="accent-orange-500" />
             Low walls
           </label>
         )}
+        {view !== "2d" && <TimeOfDay />}
         <div className="ml-auto flex items-center gap-3">
           <Toggle value={unit} options={[["ft", "ft"], ["m", "m"]]} onChange={setUnit} />
           <button onClick={loadSample} className="rounded-lg px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-100">
@@ -101,7 +174,10 @@ export default function Editor() {
       </header>
       <div className="flex min-h-0 flex-1">
         <Palette />
-        <main className="relative min-w-0 flex-1">{view === "2d" ? <PlanView /> : <View3D />}</main>
+        <main className="relative min-w-0 flex-1">
+          {view === "2d" ? <PlanView /> : <View3D />}
+          {view === "walk" && <WalkHint />}
+        </main>
         <Inspector />
       </div>
     </div>

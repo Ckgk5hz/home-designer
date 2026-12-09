@@ -11,7 +11,8 @@ import { newItemFromDef, placeItem } from "./placement";
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 
-export type ViewMode = "2d" | "3d";
+export type ViewMode = "2d" | "3d" | "walk";
+export type LightsMode = "auto" | "on" | "off";
 
 interface State {
   rooms: Room[];
@@ -25,6 +26,11 @@ interface State {
   unit: Unit;
   view: ViewMode;
   cutaway: boolean;
+  /** Time of day in hours, 5 to 23.5. */
+  hour: number;
+  lights: LightsMode;
+  setHour: (h: number) => void;
+  setLights: (l: LightsMode) => void;
   addRoom: (type: RoomType, x: number, y: number) => string;
   updateRoom: (id: string, patch: Partial<Room>) => void;
   resizeRoom: (id: string, rect: { x: number; y: number; w: number; d: number }) => void;
@@ -177,6 +183,10 @@ export const useStore = create<State>()(
       unit: "ft",
       view: "2d",
       cutaway: true,
+      hour: 11,
+      lights: "auto",
+      setHour: (hour) => set({ hour }),
+      setLights: (lights) => set({ lights }),
       addRoom: (type, x, y) => {
         const room = makeRoom(type, x, y);
         set({ rooms: [...get().rooms, room], selection: { kind: "room", roomId: room.id } });
@@ -330,7 +340,7 @@ export const useStore = create<State>()(
         }
         return state as State;
       },
-      partialize: (s) => ({ rooms: s.rooms, items: s.items, finds: s.finds, unit: s.unit, view: s.view, cutaway: s.cutaway }),
+      partialize: (s) => ({ rooms: s.rooms, items: s.items, finds: s.finds, unit: s.unit, view: s.view, cutaway: s.cutaway, hour: s.hour, lights: s.lights }),
     },
   ),
 );

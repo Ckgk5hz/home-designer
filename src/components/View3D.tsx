@@ -12,6 +12,9 @@ import { useFloorTexture, useWallTexture, worldBox, worldPlane } from "@/lib/use
 import type { Item, Opening, Room, WallSide } from "@/lib/types";
 import { ItemModel } from "./Models";
 import { useImageTexture } from "@/lib/useImageTexture";
+import { daylight, LAMP_IDS } from "@/lib/daylight";
+import { useLit } from "@/lib/useLit";
+import WalkControls from "./WalkControls";
 
 const SIDES: WallSide[] = ["n", "s", "e", "w"];
 const INWARD: Record<WallSide, number> = { n: 1, s: -1, w: 1, e: -1 };
@@ -147,7 +150,7 @@ function OpeningMesh({ room, o, low }: { room: Room; o: Opening; low: boolean })
   return null;
 }
 
-function Floor({ room, onSelect }: { room: Room; onSelect: () => void }) {
+function Floor({ room, onSelect }: { room: Room; onSelect?: () => void }) {
   const { map, unit } = useFloorTexture(room.floor);
   const geom = useMemo(() => worldPlane(room.w, room.d, room.x, room.y, unit), [room.w, room.d, room.x, room.y, unit]);
   const rough = room.floor.material === "marble" ? 0.25 : room.floor.material === "tile" ? 0.45 : room.floor.material === "carpet" ? 1 : 0.7;
@@ -158,6 +161,7 @@ function Floor({ room, onSelect }: { room: Room; onSelect: () => void }) {
       position={[room.x + room.w / 2, 0.005, room.y + room.d / 2]}
       receiveShadow
       onClick={(e: ThreeEvent<MouseEvent>) => {
+        if (!onSelect) return;
         e.stopPropagation();
         onSelect();
       }}
@@ -222,7 +226,7 @@ function CameraRig({ focus, bounds }: { focus: Room | null; bounds: Bounds }) {
   return null;
 }
 
-function Items() {
+function Items({ locked = false }: { locked?: boolean }) {
   const items = useStore((s) => s.items);
   const selection = useStore((s) => s.selection);
   const select = useStore((s) => s.select);
@@ -245,6 +249,7 @@ function Items() {
           position={[it.x, it.elevation, it.y]}
           rotation={[0, (-it.rot * Math.PI) / 180, 0]}
           onPointerDown={(e: ThreeEvent<PointerEvent>) => {
+            if (locked) return;
             e.stopPropagation();
             select({ kind: "item", itemId: it.id });
             drag.current = { id: it.id, ox: e.point.x - it.x, oz: e.point.z - it.y };
@@ -253,7 +258,7 @@ function Items() {
           }}
         >
           <ItemModel it={it} />
-          {selection?.kind === "item" && selection.itemId === it.id && <SelectionBox it={it} />}
+          {!locked && selection?.kind === "item" && selection.itemId === it.id && <SelectionBox it={it} />}
         </group>
       ))}
       {dragging && (
@@ -286,11 +291,87 @@ function SelectionBox({ it }: { it: Item }) {
   );
 }
 
+/** Sun, sky and ambient light for the chosen time of day. */
+function Sunlight({ bounds, indoors }: { bounds: Bounds; indoors: boolean }) {
+  const hour = useStore((s) => s.hour);
+  const d = useMemo(() => daylight(hour), [hour]);
+  const target = useMemo(() => new THREE.Object3D(), []);
+  const sunPos = d.sunDir.clone().multiplyScalar(30).add(new THREE.Vector3(bounds.cx, 0, bounds.cz));
+  const half = Math.max(12, bounds.size);
+  return (
+    <>
+      <color attach="background" args={[d.sky]} />
+      <hemisphereLight args={[d.sky.clone().lerp(new THREE.Color("#ffffff"), 0.6), d.ground, d.ambient * (indoors ? 1.6 : 1)]} />
+      <primitive object={target} position={[bounds.cx, 0, bounds.cz]} />
+      {d.sunIntensity > 0 && (
+        <directionalLight
+          position={sunPos.toArray()}
+          target={target}
+          color={d.sunColor}
+          intensity={d.sunIntensity}
+          castShadow
+          shadow-mapSize={[2048, 2048]}
+          shadow-camera-left={-half}
+          shadow-camera-right={half}
+          shadow-camera-top={half}
+          shadow-camera-bottom={-half}
+          shadow-camera-near={1}
+          shadow-camera-far={80}
+          shadow-bias={-0.0005}
+        />
+      )}
+    </>
+  );
+}
+
+/** Warm light from every lamp, plus a ceiling light in each room, once it's dark or lights are switched on. */
+function Lamps({ rooms }: { rooms: Room[] }) {
+  const lit = useLit();
+  const items = useStore((s) => s.items);
+  if (!lit) return null;
+  const lamps = items.filter((it) => LAMP_IDS.includes(it.defId));
+  return (
+    <>
+      {rooms.map((r) => (
+        <pointLight
+          key={r.id}
+          position={[r.x + r.w / 2, WALL_HEIGHT - 0.25, r.y + r.d / 2]}
+          color="#ffe2b8"
+          intensity={Math.min(14, 3 + r.w * r.d * 0.45)}
+          distance={Math.max(r.w, r.d) * 1.6}
+          decay={1.4}
+        />
+      ))}
+      {lamps.map((it) => (
+        <pointLight
+          key={it.id}
+          position={[it.x, it.elevation + (it.defId === "pendant" ? -0.1 : it.h * 0.82), it.y]}
+          color="#ffc978"
+          intensity={it.defId === "tablelamp" ? 3 : 5}
+          distance={5}
+          decay={1.6}
+        />
+      ))}
+    </>
+  );
+}
+
+/** Ceilings, shown only when walking around inside, so daylight comes in through the windows. */
+function Ceiling({ room }: { room: Room }) {
+  return (
+    <mesh position={[room.x + room.w / 2, WALL_HEIGHT + 0.04, room.y + room.d / 2]} castShadow receiveShadow>
+      <boxGeometry args={[room.w, 0.08, room.d]} />
+      <meshStandardMaterial color="#f4f1ec" roughness={0.95} />
+    </mesh>
+  );
+}
+
 export default function View3D() {
   const rooms = useStore((s) => s.rooms);
   const cutaway = useStore((s) => s.cutaway);
   const selection = useStore((s) => s.selection);
   const select = useStore((s) => s.select);
+  const walk = useStore((s) => s.view === "walk");
   const focusRoomId = selection && selection.kind !== "item" ? selection.roomId : null;
   const focus = rooms.find((r) => r.id === focusRoomId) ?? null;
 
@@ -305,52 +386,49 @@ export default function View3D() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rooms.length]);
 
+  const walkStart = focus ?? rooms.find((r) => r.type === "living") ?? rooms[0] ?? null;
   const start = useMemo(() => (focus ? roomPose(focus) : overviewPose(bounds)), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <Canvas
       shadows
       camera={{ position: start.pos.toArray(), fov: 45 }}
-      onPointerMissed={() => select(null)}
+      onPointerMissed={() => !walk && select(null)}
       gl={{ preserveDrawingBuffer: true }}
     >
-      <color attach="background" args={["#efe9e1"]} />
-      <hemisphereLight args={["#ffffff", "#c9b9a3", 0.95]} />
-      <directionalLight
-        position={[bounds.cx + 8, 14, bounds.cz + 6]}
-        intensity={1.5}
-        castShadow
-        shadow-mapSize={[2048, 2048]}
-        shadow-camera-left={-20}
-        shadow-camera-right={20}
-        shadow-camera-top={20}
-        shadow-camera-bottom={-20}
-        shadow-bias={-0.0005}
-      />
+      <Sunlight bounds={bounds} indoors={walk} />
+      <Lamps rooms={rooms} />
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[bounds.cx, -0.01, bounds.cz]} receiveShadow>
         <planeGeometry args={[200, 200]} />
         <meshStandardMaterial color="#e4ddd2" />
       </mesh>
-      <ContactShadows position={[bounds.cx, 0, bounds.cz]} scale={bounds.size * 2} opacity={0.25} blur={2} />
+      {!walk && <ContactShadows position={[bounds.cx, 0, bounds.cz]} scale={bounds.size * 2} opacity={0.25} blur={2} />}
 
       {rooms.map((r) => {
         const focused = focus?.id === r.id;
-        const mode: WallMode = focus ? (focused ? "auto" : "cut") : cutaway ? "cut" : "full";
+        const mode: WallMode = walk ? "full" : focus ? (focused ? "auto" : "cut") : cutaway ? "cut" : "full";
         return (
           <group key={r.id}>
-            <Floor room={r} onSelect={() => select({ kind: "room", roomId: r.id })} />
+            <Floor room={r} onSelect={walk ? undefined : () => select({ kind: "room", roomId: r.id })} />
             <Walls room={r} rooms={rooms} mode={mode} highlight={false} />
             {r.openings.map((o) => (
               <OpeningMesh key={o.id} room={r} o={o} low={mode === "cut"} />
             ))}
+            {walk && <Ceiling room={r} />}
           </group>
         );
       })}
 
-      <Items />
+      <Items locked={walk} />
 
-      <OrbitControls target={start.target} maxPolarAngle={Math.PI / 2.1} minDistance={1.5} maxDistance={60} makeDefault />
-      <CameraRig focus={focus} bounds={bounds} />
+      {walk ? (
+        <WalkControls key="walk" rooms={rooms} start={walkStart} />
+      ) : (
+        <>
+          <OrbitControls target={start.target} maxPolarAngle={Math.PI / 2.1} minDistance={1.5} maxDistance={60} makeDefault />
+          <CameraRig focus={focus} bounds={bounds} />
+        </>
+      )}
     </Canvas>
   );
 }

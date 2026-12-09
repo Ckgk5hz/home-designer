@@ -39,6 +39,12 @@ A web app for designing a home together: drag in rooms, style them, bring in rea
 - Use any find as a print on fabric parts (bedsheets, throws, cushions, sofas) or as wallpaper, with adjustable repeat size
 - Images are kept in the browser's IndexedDB; link reading goes through server routes that block private network addresses
 
+## Milestone 5: atmosphere
+
+- Time-of-day slider (5 AM to 11:30 PM) with Morning, Noon, Golden hour and Night presets; the sun moves east to west, changes colour, and casts real shadows through windows
+- Lamps, pendants and lanterns light up after dark, along with a warm ceiling light in each room; switch lights Auto, On or Off
+- Walk mode: step inside at eye height with ceilings on. Drag to look, WASD or arrow keys to move, Shift to hurry, double-click the floor to stroll there; walls and furniture block you, doorways don't. Esc returns to 3D
+
 ## Run it
 
 ```bash
