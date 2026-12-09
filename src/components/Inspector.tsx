@@ -1,13 +1,13 @@
 "use client";
 
 import { OPENING_DEFAULTS, ROOM_PRESETS } from "@/lib/catalog";
+import { useState } from "react";
 import { useStore } from "@/lib/store";
+import StylePanel from "./StylePanel";
 import { formatArea, fromDisplay, toDisplay } from "@/lib/units";
 import type { Opening, OpeningKind, Room, WallSide } from "@/lib/types";
 
 const WALL_LABEL: Record<WallSide, string> = { n: "Top", s: "Bottom", e: "Right", w: "Left" };
-const SWATCHES = ["#f2ede4", "#ece6f0", "#e8f0f2", "#fbeedb", "#eef0e8", "#f6e0d6", "#d9e4d0", "#c9d6e3", "#f4d58d", "#e9b8a5", "#b8c4b0", "#7d8f99"];
-const FLOOR_SWATCHES = ["#c9a77c", "#b9906a", "#a9825c", "#8a5a3b", "#d8d3c8", "#cfd8dc", "#e7dcc8", "#a8a29e", "#efe6d8", "#9c7b5b"];
 
 function NumberField({ label, value, onChange, step = 0.1 }: { label: string; value: number; onChange: (v: number) => void; step?: number }) {
   const unit = useStore((s) => s.unit);
@@ -31,24 +31,7 @@ function NumberField({ label, value, onChange, step = 0.1 }: { label: string; va
   );
 }
 
-function Swatches({ colors, value, onChange }: { colors: string[]; value: string; onChange: (c: string) => void }) {
-  return (
-    <div className="flex flex-wrap items-center gap-1.5">
-      {colors.map((c) => (
-        <button
-          key={c}
-          aria-label={c}
-          onClick={() => onChange(c)}
-          className={`h-6 w-6 rounded-full border transition hover:scale-110 ${value === c ? "ring-2 ring-orange-400 ring-offset-1" : "border-stone-300"}`}
-          style={{ background: c }}
-        />
-      ))}
-      <input type="color" value={value} onChange={(e) => onChange(e.target.value)} className="h-6 w-8 cursor-pointer rounded border-0 bg-transparent p-0" />
-    </div>
-  );
-}
-
-function RoomPanel({ room }: { room: Room }) {
+function LayoutPanel({ room }: { room: Room }) {
   const unit = useStore((s) => s.unit);
   const update = useStore((s) => s.updateRoom);
   const del = useStore((s) => s.deleteRoom);
@@ -59,11 +42,6 @@ function RoomPanel({ room }: { room: Room }) {
   return (
     <div className="flex flex-col gap-5">
       <div className="flex flex-col gap-2">
-        <input
-          value={room.name}
-          onChange={(e) => update(room.id, { name: e.target.value })}
-          className="rounded-lg border border-transparent bg-transparent px-1 text-lg font-semibold text-stone-800 outline-none hover:border-stone-200 focus:border-orange-400"
-        />
         <select
           value={room.type}
           onChange={(e) => update(room.id, { type: e.target.value as Room["type"] })}
@@ -83,12 +61,6 @@ function RoomPanel({ room }: { room: Room }) {
         <NumberField label="Depth" value={room.d} onChange={(d) => update(room.id, { d })} />
       </section>
 
-      <section className="flex flex-col gap-2">
-        <h3 className="text-xs font-semibold uppercase tracking-wider text-stone-500">Wall colour</h3>
-        <Swatches colors={SWATCHES} value={room.wallColor} onChange={(wallColor) => update(room.id, { wallColor })} />
-        <h3 className="mt-2 text-xs font-semibold uppercase tracking-wider text-stone-500">Floor colour</h3>
-        <Swatches colors={FLOOR_SWATCHES} value={room.floorColor} onChange={(floorColor) => update(room.id, { floorColor })} />
-      </section>
 
       <section className="flex flex-col gap-2">
         <h3 className="text-xs font-semibold uppercase tracking-wider text-stone-500">Doors, windows, entries</h3>
@@ -119,6 +91,32 @@ function RoomPanel({ room }: { room: Room }) {
           Delete
         </button>
       </div>
+    </div>
+  );
+}
+
+function RoomPanel({ room }: { room: Room }) {
+  const [tab, setTab] = useState<"style" | "layout">("style");
+  const update = useStore((s) => s.updateRoom);
+  return (
+    <div className="flex flex-col gap-4">
+      <input
+        value={room.name}
+        onChange={(e) => update(room.id, { name: e.target.value })}
+        className="rounded-lg border border-transparent bg-transparent px-1 text-lg font-semibold text-stone-800 outline-none hover:border-stone-200 focus:border-orange-400"
+      />
+      <div className="grid grid-cols-2 gap-1 rounded-lg bg-stone-100 p-1">
+        {(["style", "layout"] as const).map((t) => (
+          <button
+            key={t}
+            onClick={() => setTab(t)}
+            className={`rounded-md px-2 py-1.5 text-sm capitalize ${tab === t ? "bg-white font-semibold shadow-sm" : "text-stone-500"}`}
+          >
+            {t === "style" ? "Style" : "Size & doors"}
+          </button>
+        ))}
+      </div>
+      {tab === "style" ? <StylePanel room={room} /> : <LayoutPanel room={room} />}
     </div>
   );
 }
@@ -208,7 +206,7 @@ export default function Inspector() {
   const unit = useStore((s) => s.unit);
 
   return (
-    <aside className="w-72 shrink-0 overflow-y-auto border-l border-stone-200 bg-white/80 p-4">
+    <aside className="w-80 shrink-0 overflow-y-auto border-l border-stone-200 bg-white/80 p-4">
       {room && opening ? (
         <OpeningPanel room={room} o={opening} />
       ) : room ? (

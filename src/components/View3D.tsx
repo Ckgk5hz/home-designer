@@ -1,16 +1,23 @@
 "use client";
 
-import { Canvas, type ThreeEvent } from "@react-three/fiber";
+import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { OrbitControls, ContactShadows } from "@react-three/drei";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
+import * as THREE from "three";
+import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { WALL_HEIGHT, WALL_THICKNESS } from "@/lib/catalog";
 import { wallGaps, wallLength, wallLine, wallPieces, wallStart } from "@/lib/geometry";
 import { useStore } from "@/lib/store";
+import { useFloorTexture, useWallTexture, worldBox, worldPlane } from "@/lib/useFinishTexture";
 import type { Opening, Room, WallSide } from "@/lib/types";
 
 const SIDES: WallSide[] = ["n", "s", "e", "w"];
 const INWARD: Record<WallSide, number> = { n: 1, s: -1, w: 1, e: -1 };
+const OUTWARD: Record<WallSide, [number, number]> = { n: [0, -1], s: [0, 1], w: [-1, 0], e: [1, 0] };
 const CUT_HEIGHT = 1.1;
+
+/** "auto" lowers only the walls between the camera and the room, like a dollhouse. */
+type WallMode = "full" | "cut" | "auto";
 
 /** World position (x, z) of a point given along/across wall coordinates. */
 function wp(room: Room, wall: WallSide, along: number, across: number): [number, number] {
@@ -18,49 +25,94 @@ function wp(room: Room, wall: WallSide, along: number, across: number): [number,
   return wall === "n" || wall === "s" ? [along, c] : [c, along];
 }
 
-function Walls({ room, rooms, cutaway, selected }: { room: Room; rooms: Room[]; cutaway: boolean; selected: boolean }) {
-  const height = cutaway ? CUT_HEIGHT : WALL_HEIGHT;
-  const t = WALL_THICKNESS / 2;
-  const boxes = useMemo(() => {
-    const out: { pos: [number, number, number]; size: [number, number, number]; key: string }[] = [];
+function useWallGeometries(room: Room, rooms: Room[], height: number, unit: number) {
+  return useMemo(() => {
+    const t = WALL_THICKNESS / 2;
+    const bySide = {} as Record<WallSide, { geom: THREE.BoxGeometry; pos: [number, number, number] }[]>;
     for (const side of SIDES) {
+      bySide[side] = [];
       const start = wallStart(room, side);
       const pieces = wallPieces(start, start + wallLength(room, side), wallGaps(room, side, rooms), WALL_HEIGHT);
-      pieces.forEach((p, i) => {
+      for (const p of pieces) {
         const y0 = p.y0;
         const y1 = Math.min(p.y1, height);
-        if (y1 - y0 < 0.01) return;
-        const [cx, cz] = wp(room, side, (p.a + p.b) / 2, t / 1);
+        if (y1 - y0 < 0.01) continue;
+        const [cx, cz] = wp(room, side, (p.a + p.b) / 2, t);
         const len = p.b - p.a;
         const horizontal = side === "n" || side === "s";
-        out.push({
-          key: `${side}-${i}`,
-          pos: [cx, (y0 + y1) / 2, cz],
-          size: horizontal ? [len, y1 - y0, t * 2] : [t * 2, y1 - y0, len],
-        });
-      });
+        const size: [number, number, number] = horizontal ? [len, y1 - y0, t * 2] : [t * 2, y1 - y0, len];
+        const pos: [number, number, number] = [cx, (y0 + y1) / 2, cz];
+        bySide[side].push({ geom: worldBox(size, pos, unit), pos });
+      }
     }
-    return out;
-  }, [room, rooms, height, t]);
+    return bySide;
+  }, [room, rooms, height, unit]);
+}
+
+function Walls({ room, rooms, mode, highlight }: { room: Room; rooms: Room[]; mode: WallMode; highlight: boolean }) {
+  const { map, unit } = useWallTexture(room.wall);
+  const full = useWallGeometries(room, rooms, WALL_HEIGHT, unit);
+  const cut = useWallGeometries(room, rooms, CUT_HEIGHT, unit);
+  const fullRefs = useRef<Partial<Record<WallSide, THREE.Group | null>>>({});
+  const cutRefs = useRef<Partial<Record<WallSide, THREE.Group | null>>>({});
+
+  useFrame(({ camera }) => {
+    for (const side of SIDES) {
+      let low = mode === "cut";
+      if (mode === "auto") {
+        const [nx, nz] = OUTWARD[side];
+        const line = wallLine(room, side);
+        // Lower the wall when the camera is on its outer side.
+        const d = side === "n" || side === "s" ? (camera.position.z - line) * nz : (camera.position.x - line) * nx;
+        low = d > 0;
+      }
+      const f = fullRefs.current[side];
+      const c = cutRefs.current[side];
+      if (f) f.visible = !low;
+      if (c) c.visible = low;
+    }
+  });
+
+  const material = (
+    <meshStandardMaterial
+      map={map}
+      roughness={room.wall.pattern === "panelling" ? 0.6 : 0.92}
+      emissive={highlight ? "#e0703a" : "#000000"}
+      emissiveIntensity={highlight ? 0.08 : 0}
+    />
+  );
 
   return (
     <group>
-      {boxes.map((b) => (
-        <mesh key={b.key} position={b.pos} castShadow receiveShadow>
-          <boxGeometry args={b.size} />
-          <meshStandardMaterial color={selected ? "#f6d9c6" : room.wallColor} roughness={0.9} />
-        </mesh>
+      {SIDES.map((side) => (
+        <group key={side}>
+          <group ref={(g) => void (fullRefs.current[side] = g)} visible={mode === "full"}>
+            {full[side].map((g, i) => (
+              <mesh key={i} geometry={g.geom} position={g.pos} castShadow receiveShadow>
+                {material}
+              </mesh>
+            ))}
+          </group>
+          <group ref={(g) => void (cutRefs.current[side] = g)} visible={mode === "cut"}>
+            {cut[side].map((g, i) => (
+              <mesh key={i} geometry={g.geom} position={g.pos} castShadow receiveShadow>
+                {material}
+              </mesh>
+            ))}
+          </group>
+        </group>
       ))}
     </group>
   );
 }
 
-function OpeningMesh({ room, o, cutaway }: { room: Room; o: Opening; cutaway: boolean }) {
+function OpeningMesh({ room, o, low }: { room: Room; o: Opening; low: boolean }) {
   const a = wallStart(room, o.wall) + o.offset;
   const horizontal = o.wall === "n" || o.wall === "s";
   const t = WALL_THICKNESS / 2;
+  const maxH = low ? CUT_HEIGHT : WALL_HEIGHT;
   if (o.kind === "window") {
-    const top = Math.min(o.sill + o.height, cutaway ? CUT_HEIGHT : WALL_HEIGHT);
+    const top = Math.min(o.sill + o.height, maxH);
     if (top <= o.sill) return null;
     const [cx, cz] = wp(room, o.wall, a + o.width / 2, t);
     return (
@@ -78,13 +130,9 @@ function OpeningMesh({ room, o, cutaway }: { room: Room; o: Opening; cutaway: bo
     const [nx, nz] = horizontal ? [0, INWARD[o.wall]] : [INWARD[o.wall], 0];
     const dx = Math.cos(angle) * ux + Math.sin(angle) * nx;
     const dz = Math.cos(angle) * uz + Math.sin(angle) * nz;
-    const h = Math.min(o.height, cutaway ? CUT_HEIGHT : WALL_HEIGHT);
+    const h = Math.min(o.height, maxH);
     return (
-      <mesh
-        position={[hx + (dx * o.width) / 2, h / 2, hz + (dz * o.width) / 2]}
-        rotation={[0, -Math.atan2(dz, dx), 0]}
-        castShadow
-      >
+      <mesh position={[hx + (dx * o.width) / 2, h / 2, hz + (dz * o.width) / 2]} rotation={[0, -Math.atan2(dz, dx), 0]} castShadow>
         <boxGeometry args={[o.width, h, 0.04]} />
         <meshStandardMaterial color="#8a5a3b" roughness={0.6} />
       </mesh>
@@ -93,40 +141,120 @@ function OpeningMesh({ room, o, cutaway }: { room: Room; o: Opening; cutaway: bo
   return null;
 }
 
+function Floor({ room, onSelect }: { room: Room; onSelect: () => void }) {
+  const { map, unit } = useFloorTexture(room.floor);
+  const geom = useMemo(() => worldPlane(room.w, room.d, room.x, room.y, unit), [room.w, room.d, room.x, room.y, unit]);
+  const rough = room.floor.material === "marble" ? 0.25 : room.floor.material === "tile" ? 0.45 : room.floor.material === "carpet" ? 1 : 0.7;
+  return (
+    <mesh
+      geometry={geom}
+      rotation={[-Math.PI / 2, 0, 0]}
+      position={[room.x + room.w / 2, 0.005, room.y + room.d / 2]}
+      receiveShadow
+      onClick={(e: ThreeEvent<MouseEvent>) => {
+        e.stopPropagation();
+        onSelect();
+      }}
+    >
+      <meshStandardMaterial map={map} roughness={rough} metalness={0} />
+    </mesh>
+  );
+}
+
+interface Bounds {
+  cx: number;
+  cz: number;
+  size: number;
+}
+
+function overviewPose(b: Bounds) {
+  return {
+    pos: new THREE.Vector3(b.cx + b.size * 0.6, b.size * 0.9, b.cz + b.size * 1.0),
+    target: new THREE.Vector3(b.cx, 0, b.cz),
+  };
+}
+
+function roomPose(r: Room) {
+  const span = Math.max(r.w, r.d);
+  const dist = span * 1.5 + 3;
+  return {
+    pos: new THREE.Vector3(r.x + r.w / 2 + dist * 0.55, dist * 0.95, r.y + r.d / 2 + dist * 0.75),
+    target: new THREE.Vector3(r.x + r.w / 2, 0.6, r.y + r.d / 2),
+  };
+}
+
+/** Flies the camera to the focused room, or back to the whole home. */
+function CameraRig({ focus, bounds }: { focus: Room | null; bounds: Bounds }) {
+  const camera = useThree((s) => s.camera);
+  const controls = useThree((s) => s.controls) as OrbitControlsImpl | null;
+  const goal = useRef<{ pos: THREE.Vector3; target: THREE.Vector3 } | null>(null);
+  const focusId = focus?.id ?? null;
+
+  useEffect(() => {
+    // Re-aim only when the focused room changes, not on every edit.
+    const room = focusId ? useStore.getState().rooms.find((r) => r.id === focusId) : null;
+    goal.current = room ? roomPose(room) : overviewPose(bounds);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focusId]);
+
+  useEffect(() => {
+    if (!controls) return;
+    const stop = () => (goal.current = null);
+    controls.addEventListener("start", stop);
+    return () => void controls.removeEventListener("start", stop);
+  }, [controls]);
+
+  useFrame((_, dt) => {
+    const g = goal.current;
+    if (!g || !controls) return;
+    const k = 1 - Math.exp(-dt * 4.5);
+    camera.position.lerp(g.pos, k);
+    controls.target.lerp(g.target, k);
+    controls.update();
+    if (camera.position.distanceTo(g.pos) < 0.02 && controls.target.distanceTo(g.target) < 0.02) goal.current = null;
+  });
+  return null;
+}
+
 export default function View3D() {
   const rooms = useStore((s) => s.rooms);
   const cutaway = useStore((s) => s.cutaway);
   const selection = useStore((s) => s.selection);
   const select = useStore((s) => s.select);
+  const focus = rooms.find((r) => r.id === selection?.roomId) ?? null;
 
-  const bounds = useMemo(() => {
+  const bounds = useMemo<Bounds>(() => {
     if (!rooms.length) return { cx: 0, cz: 0, size: 10 };
     const minX = Math.min(...rooms.map((r) => r.x));
     const minZ = Math.min(...rooms.map((r) => r.y));
     const maxX = Math.max(...rooms.map((r) => r.x + r.w));
     const maxZ = Math.max(...rooms.map((r) => r.y + r.d));
     return { cx: (minX + maxX) / 2, cz: (minZ + maxZ) / 2, size: Math.max(maxX - minX, maxZ - minZ, 6) };
-    // Only recompute the framing when the number of rooms changes, so edits don't jump the camera.
+    // Only reframe when rooms are added or removed, so edits don't jump the camera.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rooms.length]);
+
+  const start = useMemo(() => (focus ? roomPose(focus) : overviewPose(bounds)), []); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <Canvas
       shadows
-      camera={{ position: [bounds.cx + bounds.size * 0.6, bounds.size * 0.9, bounds.cz + bounds.size * 1.0], fov: 45 }}
+      camera={{ position: start.pos.toArray(), fov: 45 }}
       onPointerMissed={() => select(null)}
+      gl={{ preserveDrawingBuffer: true }}
     >
       <color attach="background" args={["#efe9e1"]} />
-      <hemisphereLight args={["#ffffff", "#c9b9a3", 0.9]} />
+      <hemisphereLight args={["#ffffff", "#c9b9a3", 0.95]} />
       <directionalLight
         position={[bounds.cx + 8, 14, bounds.cz + 6]}
-        intensity={1.6}
+        intensity={1.5}
         castShadow
         shadow-mapSize={[2048, 2048]}
         shadow-camera-left={-20}
         shadow-camera-right={20}
         shadow-camera-top={20}
         shadow-camera-bottom={-20}
+        shadow-bias={-0.0005}
       />
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[bounds.cx, -0.01, bounds.cz]} receiveShadow>
         <planeGeometry args={[200, 200]} />
@@ -135,36 +263,21 @@ export default function View3D() {
       <ContactShadows position={[bounds.cx, 0, bounds.cz]} scale={bounds.size * 2} opacity={0.25} blur={2} />
 
       {rooms.map((r) => {
-        const selected = selection?.roomId === r.id;
+        const focused = focus?.id === r.id;
+        const mode: WallMode = focus ? (focused ? "auto" : "cut") : cutaway ? "cut" : "full";
         return (
           <group key={r.id}>
-            <mesh
-              rotation={[-Math.PI / 2, 0, 0]}
-              position={[r.x + r.w / 2, 0.005, r.y + r.d / 2]}
-              receiveShadow
-              onClick={(e: ThreeEvent<MouseEvent>) => {
-                e.stopPropagation();
-                select({ kind: "room", roomId: r.id });
-              }}
-            >
-              <planeGeometry args={[r.w, r.d]} />
-              <meshStandardMaterial color={r.floorColor} roughness={0.8} emissive={selected ? "#e0703a" : "#000"} emissiveIntensity={selected ? 0.15 : 0} />
-            </mesh>
-            <Walls room={r} rooms={rooms} cutaway={cutaway} selected={selected} />
+            <Floor room={r} onSelect={() => select({ kind: "room", roomId: r.id })} />
+            <Walls room={r} rooms={rooms} mode={mode} highlight={false} />
             {r.openings.map((o) => (
-              <OpeningMesh key={o.id} room={r} o={o} cutaway={cutaway} />
+              <OpeningMesh key={o.id} room={r} o={o} low={mode === "cut"} />
             ))}
           </group>
         );
       })}
 
-      <OrbitControls
-        target={[bounds.cx, 0, bounds.cz]}
-        maxPolarAngle={Math.PI / 2.1}
-        minDistance={2}
-        maxDistance={60}
-        makeDefault
-      />
+      <OrbitControls target={start.target} maxPolarAngle={Math.PI / 2.1} minDistance={1.5} maxDistance={60} makeDefault />
+      <CameraRig focus={focus} bounds={bounds} />
     </Canvas>
   );
 }

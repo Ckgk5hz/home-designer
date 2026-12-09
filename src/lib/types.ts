@@ -24,8 +24,8 @@ export interface Room {
   /** Width (east-west) and depth (north-south), in metres. */
   w: number;
   d: number;
-  floorColor: string;
-  wallColor: string;
+  wall: WallFinish;
+  floor: FloorFinish;
   openings: Opening[];
 }
 
@@ -44,3 +44,29 @@ export type Selection =
   | { kind: "room"; roomId: string }
   | { kind: "opening"; roomId: string; openingId: string }
   | null;
+
+export type WallPattern = "paint" | "stripes" | "damask" | "blockprint" | "trellis" | "brick" | "panelling";
+
+export interface WallFinish {
+  pattern: WallPattern;
+  /** Base paint colour. */
+  color: string;
+  /** Pattern colour, used by every pattern except plain paint. */
+  accent: string;
+  /** Pattern scale multiplier, 0.5 to 2. */
+  scale: number;
+}
+
+export type FloorMaterial = "wood" | "tile" | "marble" | "terrazzo" | "concrete" | "carpet";
+export type TileLayout = "grid" | "checker" | "offset";
+
+export interface FloorFinish {
+  material: FloorMaterial;
+  color: string;
+  /** Second tile colour for the checker layout. */
+  color2: string;
+  grout: string;
+  /** Tile edge or plank width, in metres. */
+  size: number;
+  layout: TileLayout;
+}

@@ -5,6 +5,7 @@ import { WALL_HEIGHT, WALL_THICKNESS, MIN_ROOM } from "@/lib/catalog";
 import { snapEdge, snapMove, wallGaps, wallLength, wallLine, wallPieces, wallStart, snapGrid } from "@/lib/geometry";
 import { formatArea, formatLength } from "@/lib/units";
 import { useStore } from "@/lib/store";
+import { floorTexture } from "@/lib/textures";
 import type { Opening, Room, RoomType, WallSide } from "@/lib/types";
 
 type Box = { x: number; y: number; w: number; h: number };
@@ -187,7 +188,17 @@ export default function PlanView() {
       </defs>
       <rect x={view.x} y={view.y} width={view.w} height={view.h} fill="url(#grid-major)" />
 
-      {/* Floors */}
+      {/* Floors, drawn with the same texture as 3D */}
+      <defs>
+        {rooms.map((r) => {
+          const t = floorTexture(r.floor);
+          return (
+            <pattern key={r.id} id={`floor-${r.id}`} patternUnits="userSpaceOnUse" x={r.x} y={r.y} width={t.unit} height={t.unit}>
+              <image href={t.dataUrl()} width={t.unit} height={t.unit} preserveAspectRatio="none" />
+            </pattern>
+          );
+        })}
+      </defs>
       {rooms.map((r) => (
         <rect
           key={`f-${r.id}`}
@@ -195,8 +206,8 @@ export default function PlanView() {
           y={r.y}
           width={r.w}
           height={r.d}
-          fill={r.floorColor}
-          fillOpacity={0.45}
+          fill={`url(#floor-${r.id})`}
+          fillOpacity={0.85}
           className="cursor-move"
           onPointerDown={(e) => {
             select({ kind: "room", roomId: r.id });
@@ -263,10 +274,10 @@ export default function PlanView() {
         const fs = Math.min(Math.max(Math.min(r.w, r.d) * 0.11, 0.16), 0.32);
         return (
           <g key={`l-${r.id}`} pointerEvents="none" textAnchor="middle">
-            <text x={r.x + r.w / 2} y={r.y + r.d / 2 - fs * 0.2} fontSize={fs} fontWeight={600} fill="#2b2724">
+            <text x={r.x + r.w / 2} y={r.y + r.d / 2 - fs * 0.2} fontSize={fs} fontWeight={600} fill="#2b2724" stroke="#fffaf3" strokeWidth={fs * 0.22} paintOrder="stroke" strokeLinejoin="round">
               {r.name}
             </text>
-            <text x={r.x + r.w / 2} y={r.y + r.d / 2 + fs * 1.05} fontSize={fs * 0.75} fill="#6b635a">
+            <text x={r.x + r.w / 2} y={r.y + r.d / 2 + fs * 1.05} fontSize={fs * 0.75} fill="#4a433c" stroke="#fffaf3" strokeWidth={fs * 0.18} paintOrder="stroke" strokeLinejoin="round">
               {formatLength(r.w, unit)} × {formatLength(r.d, unit)} · {formatArea(r.w * r.d, unit)}
             </text>
           </g>

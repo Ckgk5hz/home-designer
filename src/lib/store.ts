@@ -4,6 +4,7 @@ import { create } from "zustand";
 import { persist } from "zustand/middleware";
 import { MIN_ROOM, OPENING_DEFAULTS, presetFor } from "./catalog";
 import { clampOpening, wallLength } from "./geometry";
+import { DEFAULT_FINISHES } from "./finishes";
 import type { Opening, OpeningKind, Room, RoomType, Selection, Unit, WallSide } from "./types";
 
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -42,8 +43,8 @@ function makeRoom(type: RoomType, x: number, y: number, name?: string, w?: numbe
     y,
     w: w ?? p.w,
     d: d ?? p.d,
-    floorColor: p.floorColor,
-    wallColor: p.wallColor,
+    wall: { ...DEFAULT_FINISHES[type].wall },
+    floor: { ...DEFAULT_FINISHES[type].floor },
     openings: [],
   };
 }
@@ -147,6 +148,22 @@ export const useStore = create<State>()(
     }),
     {
       name: "home-designer-v1",
+      version: 2,
+      migrate: (persisted, version) => {
+        const state = persisted as { rooms?: (Room & { floorColor?: string; wallColor?: string })[] };
+        if (version < 2 && state.rooms) {
+          state.rooms = state.rooms.map((old) => {
+            const { wallColor, ...r } = old;
+            delete (r as { floorColor?: string }).floorColor;
+            return {
+              ...r,
+              wall: { ...DEFAULT_FINISHES[r.type].wall, ...(wallColor ? { color: wallColor } : {}) },
+              floor: { ...DEFAULT_FINISHES[r.type].floor },
+            };
+          });
+        }
+        return state as State;
+      },
       partialize: (s) => ({ rooms: s.rooms, unit: s.unit, view: s.view, cutaway: s.cutaway }),
     },
   ),
