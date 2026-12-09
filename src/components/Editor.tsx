@@ -46,11 +46,27 @@ export default function Editor() {
     const onKey = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement;
       if (target.tagName === "INPUT" || target.tagName === "SELECT" || target.tagName === "TEXTAREA") return;
-      const { selection, deleteRoom, deleteOpening, select } = useStore.getState();
+      const { selection, deleteRoom, deleteOpening, deleteItem, rotateItem, moveItem, duplicateItem, items, select } = useStore.getState();
       if (e.key === "Escape") select(null);
       if ((e.key === "Delete" || e.key === "Backspace") && selection) {
         if (selection.kind === "opening") deleteOpening(selection.roomId, selection.openingId);
+        else if (selection.kind === "item") deleteItem(selection.itemId);
         else deleteRoom(selection.roomId);
+      }
+      if (selection?.kind === "item") {
+        const it = items.find((q) => q.id === selection.itemId);
+        if (!it) return;
+        if (e.key === "r" || e.key === "R") rotateItem(it.id, e.shiftKey ? -15 : 15);
+        if ((e.metaKey || e.ctrlKey) && e.key === "d") {
+          e.preventDefault();
+          duplicateItem(it.id);
+        }
+        const step = e.shiftKey ? 0.25 : 0.05;
+        const nudge: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] };
+        if (nudge[e.key]) {
+          e.preventDefault();
+          moveItem(it.id, it.x + nudge[e.key][0], it.y + nudge[e.key][1]);
+        }
       }
     };
     window.addEventListener("keydown", onKey);

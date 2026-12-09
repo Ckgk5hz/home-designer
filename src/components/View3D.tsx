@@ -2,14 +2,15 @@
 
 import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { OrbitControls, ContactShadows } from "@react-three/drei";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import { WALL_HEIGHT, WALL_THICKNESS } from "@/lib/catalog";
 import { wallGaps, wallLength, wallLine, wallPieces, wallStart } from "@/lib/geometry";
 import { useStore } from "@/lib/store";
 import { useFloorTexture, useWallTexture, worldBox, worldPlane } from "@/lib/useFinishTexture";
-import type { Opening, Room, WallSide } from "@/lib/types";
+import type { Item, Opening, Room, WallSide } from "@/lib/types";
+import { ItemModel } from "./Models";
 
 const SIDES: WallSide[] = ["n", "s", "e", "w"];
 const INWARD: Record<WallSide, number> = { n: 1, s: -1, w: 1, e: -1 };
@@ -216,12 +217,77 @@ function CameraRig({ focus, bounds }: { focus: Room | null; bounds: Bounds }) {
   return null;
 }
 
+function Items() {
+  const items = useStore((s) => s.items);
+  const selection = useStore((s) => s.selection);
+  const select = useStore((s) => s.select);
+  const moveItem = useStore((s) => s.moveItem);
+  const controls = useThree((s) => s.controls) as OrbitControlsImpl | null;
+  const drag = useRef<{ id: string; ox: number; oz: number } | null>(null);
+  const [dragging, setDragging] = useState(false);
+
+  const end = () => {
+    drag.current = null;
+    setDragging(false);
+    if (controls) controls.enabled = true;
+  };
+
+  return (
+    <group>
+      {items.map((it) => (
+        <group
+          key={it.id}
+          position={[it.x, it.elevation, it.y]}
+          rotation={[0, (-it.rot * Math.PI) / 180, 0]}
+          onPointerDown={(e: ThreeEvent<PointerEvent>) => {
+            e.stopPropagation();
+            select({ kind: "item", itemId: it.id });
+            drag.current = { id: it.id, ox: e.point.x - it.x, oz: e.point.z - it.y };
+            setDragging(true);
+            if (controls) controls.enabled = false;
+          }}
+        >
+          <ItemModel it={it} />
+          {selection?.kind === "item" && selection.itemId === it.id && <SelectionBox it={it} />}
+        </group>
+      ))}
+      {dragging && (
+        <mesh
+          rotation={[-Math.PI / 2, 0, 0]}
+          position={[0, 0, 0]}
+          onPointerMove={(e: ThreeEvent<PointerEvent>) => {
+            const d = drag.current;
+            if (!d) return;
+            e.stopPropagation();
+            moveItem(d.id, e.point.x - d.ox, e.point.z - d.oz);
+          }}
+          onPointerUp={end}
+          onPointerLeave={end}
+        >
+          <planeGeometry args={[400, 400]} />
+          <meshBasicMaterial transparent opacity={0} depthWrite={false} />
+        </mesh>
+      )}
+    </group>
+  );
+}
+
+function SelectionBox({ it }: { it: Item }) {
+  const geom = useMemo(() => new THREE.EdgesGeometry(new THREE.BoxGeometry(it.w + 0.04, Math.max(it.h, 0.02) + 0.04, it.d + 0.04)), [it.w, it.h, it.d]);
+  return (
+    <lineSegments geometry={geom} position={[0, Math.max(it.h, 0.02) / 2, 0]}>
+      <lineBasicMaterial color="#e0703a" />
+    </lineSegments>
+  );
+}
+
 export default function View3D() {
   const rooms = useStore((s) => s.rooms);
   const cutaway = useStore((s) => s.cutaway);
   const selection = useStore((s) => s.selection);
   const select = useStore((s) => s.select);
-  const focus = rooms.find((r) => r.id === selection?.roomId) ?? null;
+  const focusRoomId = selection && selection.kind !== "item" ? selection.roomId : null;
+  const focus = rooms.find((r) => r.id === focusRoomId) ?? null;
 
   const bounds = useMemo<Bounds>(() => {
     if (!rooms.length) return { cx: 0, cz: 0, size: 10 };
@@ -275,6 +341,8 @@ export default function View3D() {
           </group>
         );
       })}
+
+      <Items />
 
       <OrbitControls target={start.target} maxPolarAngle={Math.PI / 2.1} minDistance={1.5} maxDistance={60} makeDefault />
       <CameraRig focus={focus} bounds={bounds} />

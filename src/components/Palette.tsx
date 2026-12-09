@@ -1,10 +1,108 @@
 "use client";
 
+import { useMemo, useState } from "react";
 import { ROOM_PRESETS } from "@/lib/catalog";
+import { CATEGORIES, FURNITURE, type Category } from "@/lib/furniture";
 import { useStore } from "@/lib/store";
 import { formatLength } from "@/lib/units";
 
 export default function Palette() {
+  const [tab, setTab] = useState<"rooms" | "furniture">("furniture");
+  return (
+    <aside className="flex w-64 shrink-0 flex-col overflow-hidden border-r border-stone-200 bg-white/80">
+      <div className="grid grid-cols-2 gap-1 border-b border-stone-200 p-2">
+        {(["rooms", "furniture"] as const).map((t) => (
+          <button
+            key={t}
+            onClick={() => setTab(t)}
+            className={`rounded-lg px-2 py-1.5 text-sm capitalize ${tab === t ? "bg-stone-900 font-semibold text-white" : "text-stone-600 hover:bg-stone-100"}`}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+      {tab === "rooms" ? <RoomPalette /> : <FurniturePalette />}
+    </aside>
+  );
+}
+
+function FurniturePalette() {
+  const unit = useStore((s) => s.unit);
+  const addItem = useStore((s) => s.addItem);
+  const [q, setQ] = useState("");
+  const [cat, setCat] = useState<Category | "All">("All");
+  const list = useMemo(
+    () =>
+      FURNITURE.filter((f) => (cat === "All" || f.category === cat) && f.name.toLowerCase().includes(q.trim().toLowerCase())),
+    [q, cat],
+  );
+
+  const addToRoom = (defId: string) => {
+    const { rooms, selection, items } = useStore.getState();
+    const selRoomId =
+      selection?.kind === "item"
+        ? undefined
+        : selection?.roomId;
+    const selItem = selection?.kind === "item" ? items.find((i) => i.id === selection.itemId) : undefined;
+    const room =
+      rooms.find((r) => r.id === selRoomId) ??
+      (selItem ? rooms.find((r) => selItem.x >= r.x && selItem.x <= r.x + r.w && selItem.y >= r.y && selItem.y <= r.y + r.d) : undefined) ??
+      [...rooms].sort((a, b) => b.w * b.d - a.w * a.d)[0];
+    if (!room) return;
+    addItem(defId, room.x + room.w / 2, room.y + room.d / 2);
+  };
+
+  return (
+    <div className="flex min-h-0 flex-1 flex-col gap-3 p-3">
+      <input
+        value={q}
+        onChange={(e) => setQ(e.target.value)}
+        placeholder="Search sofas, swings, lamps…"
+        className="rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-sm outline-none focus:border-orange-400"
+      />
+      <div className="flex flex-wrap gap-1">
+        {(["All", ...CATEGORIES] as const).map((c) => (
+          <button
+            key={c}
+            onClick={() => setCat(c)}
+            className={`rounded-full border px-2.5 py-0.5 text-xs ${cat === c ? "border-orange-400 bg-orange-50 font-semibold text-orange-700" : "border-stone-200 bg-white text-stone-600"}`}
+          >
+            {c}
+          </button>
+        ))}
+      </div>
+      <p className="text-[11px] text-stone-500">Drag onto the plan, or click to add to the selected room.</p>
+      <div className="grid min-h-0 flex-1 auto-rows-min grid-cols-2 gap-2 overflow-y-auto pb-2">
+        {list.map((f) => (
+          <button
+            key={f.id}
+            draggable
+            onDragStart={(e) => {
+              e.dataTransfer.setData("application/x-item", f.id);
+              e.dataTransfer.effectAllowed = "copy";
+            }}
+            onClick={() => addToRoom(f.id)}
+            className="flex cursor-grab flex-col items-start gap-1 rounded-xl border border-stone-200 bg-white p-2 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-orange-300 hover:shadow-md"
+          >
+            <span
+              className="flex h-10 w-full items-center justify-center rounded-lg text-xl"
+              style={{ background: `linear-gradient(135deg, ${Object.values(f.parts)[0].color}55, ${(Object.values(f.parts)[1] ?? Object.values(f.parts)[0]).color}55)` }}
+            >
+              {f.icon}
+            </span>
+            <span className="text-[12px] font-medium leading-tight text-stone-800">{f.name}</span>
+            <span className="text-[10px] text-stone-500">
+              {formatLength(f.w, unit)} × {formatLength(f.d, unit)}
+            </span>
+          </button>
+        ))}
+        {!list.length && <p className="col-span-2 text-xs text-stone-400">Nothing matches.</p>}
+      </div>
+    </div>
+  );
+}
+
+function RoomPalette() {
   const unit = useStore((s) => s.unit);
   const addRoom = useStore((s) => s.addRoom);
   const rooms = useStore((s) => s.rooms);
@@ -16,7 +114,7 @@ export default function Palette() {
   };
 
   return (
-    <aside className="flex w-60 shrink-0 flex-col gap-3 overflow-y-auto border-r border-stone-200 bg-white/80 p-4">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
       <div>
         <h2 className="text-xs font-semibold uppercase tracking-wider text-stone-500">Rooms</h2>
         <p className="mt-1 text-xs text-stone-500">Drag onto the plan, or click to add.</p>
@@ -48,8 +146,9 @@ export default function Palette() {
         <p>Drag a room to move it. Edges snap to neighbours.</p>
         <p>Drag the orange handles to resize.</p>
         <p>Drag a door or window along its wall.</p>
+        <p>Furniture moves with its room.</p>
         <p>Scroll to zoom, drag empty space to pan.</p>
       </div>
-    </aside>
+    </div>
   );
 }

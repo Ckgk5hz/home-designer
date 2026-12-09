@@ -22,6 +22,15 @@ A web app for designing a home together: drag in rooms, style them, bring in rea
 - Selecting a room flies the 3D camera in to it; walls between the camera and the room drop down, dollhouse style
 - Room inspector split into Style and Size & doors tabs
 
+## Milestone 3: furnish
+
+- 46 procedurally modelled pieces in 8 categories, including an Indian set: jhoola swing, diwan, gaddi floor seating, pooja mandir, chowki and a spinning ceiling fan
+- Drag from the Furniture tab onto the plan, or click to add to the selected room
+- Move in 2D or 3D; beds, sofas, wardrobes and counters snap their back to the nearest wall; mirrors, art, shelves and curtains hang on walls
+- Rotate with the handle (15° steps, Shift for free), the R key, or the slider; arrow keys nudge
+- Per-part colours and materials (fabric, velvet, leather, wood, lacquer, metal, brass, marble, cane, ceramic)
+- Furniture moves with its room; the sample 2BHK comes furnished
+
 ## Run it
 
 ```bash
