@@ -5,7 +5,7 @@ import { persist } from "zustand/middleware";
 import { MIN_ROOM, OPENING_DEFAULTS, presetFor } from "./catalog";
 import { clampOpening, wallLength } from "./geometry";
 import { DEFAULT_FINISHES } from "./finishes";
-import type { Item, Opening, OpeningKind, PartMaterial, Room, RoomType, Selection, Unit, WallSide } from "./types";
+import type { Find, Item, Opening, PlaceAs, OpeningKind, PartMaterial, Room, RoomType, Selection, Unit, WallSide } from "./types";
 import { furnitureById } from "./furniture";
 import { newItemFromDef, placeItem } from "./placement";
 
@@ -16,6 +16,11 @@ export type ViewMode = "2d" | "3d";
 interface State {
   rooms: Room[];
   items: Item[];
+  finds: Find[];
+  addFind: (f: Find) => void;
+  updateFind: (id: string, patch: Partial<Find>) => void;
+  deleteFind: (id: string) => void;
+  placeFind: (id: string, as: PlaceAs, x?: number, y?: number) => string | null;
   selection: Selection;
   unit: Unit;
   view: ViewMode;
@@ -147,6 +152,19 @@ export function sampleItems(rooms: Room[]): Item[] {
   return items;
 }
 
+/** Where a new piece goes when it isn't dropped: the selected room, else the largest room. */
+function targetPoint(s: { rooms: Room[]; items: Item[]; selection: Selection }) {
+  const sel = s.selection;
+  let room: Room | undefined;
+  if (sel && sel.kind !== "item") room = s.rooms.find((r) => r.id === sel.roomId);
+  if (!room && sel?.kind === "item") {
+    const it = s.items.find((i) => i.id === sel.itemId);
+    if (it) room = s.rooms.find((r) => it.x >= r.x && it.x <= r.x + r.w && it.y >= r.y && it.y <= r.y + r.d);
+  }
+  room ??= [...s.rooms].sort((a, b) => b.w * b.d - a.w * a.d)[0];
+  return room ? { x: room.x + room.w / 2, y: room.y + room.d / 2 } : null;
+}
+
 export const useStore = create<State>()(
   persist(
     (set, get) => ({
@@ -154,6 +172,7 @@ export const useStore = create<State>()(
         const rooms = sampleFlat();
         return { rooms, items: sampleItems(rooms) };
       })(),
+      finds: [],
       selection: null,
       unit: "ft",
       view: "2d",
@@ -241,6 +260,39 @@ export const useStore = create<State>()(
         const copy = { ...src, id: uid(), x: src.x + 0.3, y: src.y + 0.3, parts: JSON.parse(JSON.stringify(src.parts)) };
         set({ items: [...get().items, copy], selection: { kind: "item", itemId: copy.id } });
       },
+      addFind: (f) => set({ finds: [f, ...get().finds] }),
+      updateFind: (id, patch) => set({ finds: get().finds.map((f) => (f.id === id ? { ...f, ...patch } : f)) }),
+      deleteFind: (id) => set({ finds: get().finds.filter((f) => f.id !== id) }),
+      placeFind: (id, as, x, y) => {
+        const f = get().finds.find((q) => q.id === id);
+        if (!f) return null;
+        if (x === undefined || y === undefined) {
+          const c = targetPoint(get());
+          if (!c) return null;
+          x = c.x;
+          y = c.y;
+        }
+        const def = furnitureById(as === "rug" ? "photorug" : as)!;
+        const base = newItemFromDef(def, uid(), x, y);
+        const imageId = as === "poster" ? f.originalId : (f.cutoutId ?? f.originalId);
+        let { w, h, d } = base;
+        if (as === "rug") {
+          w = 2;
+          d = Math.min(3, w / f.aspect);
+        } else {
+          w = as === "decal" ? 1.2 : as === "poster" ? 0.6 : 0.8;
+          h = w / f.aspect;
+          if (h > 2.2) {
+            h = 2.2;
+            w = h * f.aspect;
+          }
+        }
+        const it: Item = { ...base, name: f.title || def.name, w, h, d, imageId, sourceUrl: f.sourceUrl, price: f.price, billboard: false };
+        const p = placeItem(it, get().rooms);
+        const item = { ...it, x: p.x, y: p.y, rot: p.rot };
+        set({ items: [...get().items, item], selection: { kind: "item", itemId: item.id } });
+        return item.id;
+      },
       select: (selection) => set({ selection }),
       setUnit: (unit) => set({ unit }),
       setView: (view) => set({ view }),
@@ -267,7 +319,8 @@ export const useStore = create<State>()(
             };
           });
         }
-        const st = state as { rooms?: Room[]; items?: Item[] };
+        const st = state as { rooms?: Room[]; items?: Item[]; finds?: Find[] };
+        st.finds ??= [];
         if (version < 3 && !st.items) {
           try {
             st.items = sampleItems(st.rooms ?? []);
@@ -277,7 +330,7 @@ export const useStore = create<State>()(
         }
         return state as State;
       },
-      partialize: (s) => ({ rooms: s.rooms, items: s.items, unit: s.unit, view: s.view, cutaway: s.cutaway }),
+      partialize: (s) => ({ rooms: s.rooms, items: s.items, finds: s.finds, unit: s.unit, view: s.view, cutaway: s.cutaway }),
     },
   ),
 );

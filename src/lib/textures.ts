@@ -216,6 +216,7 @@ export function wallTexture(w: WallFinish): FinishTexture {
   const key = `wall:${JSON.stringify(w)}`;
   const k = w.scale;
   switch (w.pattern) {
+    case "image":
     case "paint":
       return make(key, 2, (ctx, s) => drawNoise(ctx, s, w.color, 0.012, 3));
     case "stripes":

@@ -2,26 +2,27 @@
 
 import { useMemo, useState } from "react";
 import { ROOM_PRESETS } from "@/lib/catalog";
-import { CATEGORIES, FURNITURE, type Category } from "@/lib/furniture";
+import { CATALOG, CATEGORIES, type Category } from "@/lib/furniture";
 import { useStore } from "@/lib/store";
 import { formatLength } from "@/lib/units";
+import FindsPanel from "./FindsPanel";
 
 export default function Palette() {
-  const [tab, setTab] = useState<"rooms" | "furniture">("furniture");
+  const [tab, setTab] = useState<"rooms" | "furniture" | "finds">("furniture");
   return (
     <aside className="flex w-64 shrink-0 flex-col overflow-hidden border-r border-stone-200 bg-white/80">
-      <div className="grid grid-cols-2 gap-1 border-b border-stone-200 p-2">
-        {(["rooms", "furniture"] as const).map((t) => (
+      <div className="grid grid-cols-3 gap-1 border-b border-stone-200 p-2">
+        {(["rooms", "furniture", "finds"] as const).map((t) => (
           <button
             key={t}
             onClick={() => setTab(t)}
-            className={`rounded-lg px-2 py-1.5 text-sm capitalize ${tab === t ? "bg-stone-900 font-semibold text-white" : "text-stone-600 hover:bg-stone-100"}`}
+            className={`rounded-lg px-1 py-1.5 text-[13px] capitalize ${tab === t ? "bg-stone-900 font-semibold text-white" : "text-stone-600 hover:bg-stone-100"}`}
           >
-            {t}
+            {t === "finds" ? "My finds" : t}
           </button>
         ))}
       </div>
-      {tab === "rooms" ? <RoomPalette /> : <FurniturePalette />}
+      {tab === "rooms" ? <RoomPalette /> : tab === "furniture" ? <FurniturePalette /> : <FindsPanel />}
     </aside>
   );
 }
@@ -33,7 +34,7 @@ function FurniturePalette() {
   const [cat, setCat] = useState<Category | "All">("All");
   const list = useMemo(
     () =>
-      FURNITURE.filter((f) => (cat === "All" || f.category === cat) && f.name.toLowerCase().includes(q.trim().toLowerCase())),
+      CATALOG.filter((f) => (cat === "All" || f.category === cat) && f.name.toLowerCase().includes(q.trim().toLowerCase())),
     [q, cat],
   );
 

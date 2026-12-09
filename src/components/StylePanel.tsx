@@ -19,6 +19,7 @@ import { useStore } from "@/lib/store";
 import { floorTexture, wallTexture, type FinishTexture } from "@/lib/textures";
 import { formatLength } from "@/lib/units";
 import type { FloorFinish, Room, WallFinish } from "@/lib/types";
+import FindPicker from "./FindPicker";
 
 /** A square preview of a finish, showing about `metres` of it. */
 function Thumb({ tex, metres = 1.2, size = 64 }: { tex: FinishTexture; metres?: number; size?: number }) {
@@ -109,7 +110,21 @@ function WallSection({ room }: { room: Room }) {
         ))}
         <CustomColor value={w.color} onChange={(color) => set({ color })} />
       </div>
-      {w.pattern !== "paint" && (
+      <div className="flex flex-col gap-2 rounded-xl bg-stone-50 p-3">
+        <FindPicker
+          label="Wallpaper from My finds"
+          value={w.pattern === "image" ? w.imageId : undefined}
+          onPick={(imageId) => set({ pattern: "image", imageId })}
+          onClear={() => set({ pattern: "paint", imageId: undefined })}
+        />
+        {w.pattern === "image" && (
+          <label className="flex items-center gap-2 text-xs text-stone-500">
+            Repeat size
+            <input type="range" min={0.3} max={3} step={0.1} value={w.scale} onChange={(e) => set({ scale: parseFloat(e.target.value) })} className="flex-1 accent-orange-500" />
+          </label>
+        )}
+      </div>
+      {w.pattern !== "paint" && w.pattern !== "image" && (
         <div className="flex flex-col gap-2 rounded-xl bg-stone-50 p-3">
           <span className="text-xs font-medium text-stone-600">{w.pattern === "panelling" ? "Wood" : w.pattern === "brick" ? "Brick" : "Pattern colour"}</span>
           {w.pattern === "panelling" ? (

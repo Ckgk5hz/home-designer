@@ -211,11 +211,11 @@ export default function Inspector() {
   return (
     <aside className="w-80 shrink-0 overflow-y-auto border-l border-stone-200 bg-white/80 p-4">
       {item ? (
-        <ItemPanel item={item} />
+        <ItemPanel key={item.id} item={item} />
       ) : room && opening ? (
         <OpeningPanel room={room} o={opening} />
       ) : room ? (
-        <RoomPanel room={room} />
+        <RoomPanel key={room.id} room={room} />
       ) : (
         <div className="flex flex-col gap-3 text-sm text-stone-600">
           <h2 className="text-lg font-semibold text-stone-800">Your home</h2>

@@ -4,6 +4,7 @@ import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
 import { floorTexture } from "@/lib/textures";
+import { useImageTexture } from "@/lib/useImageTexture";
 import type { Item, PartMaterial } from "@/lib/types";
 
 const texCache = new Map<string, THREE.CanvasTexture>();
@@ -40,8 +41,23 @@ function shadeHex(hex: string, amt: number) {
 
 /** A material for one part of a piece of furniture. `tint` lightens (+) or darkens (-) it. */
 export function M({ p, tint = 0, glow = false }: { p: PartMaterial; tint?: number; glow?: boolean }) {
+  const print = useImageTexture(p.imageId, true);
+  const printMap = useMemo(() => {
+    if (!print) return null;
+    const t = print.clone();
+    const k = 1 / (p.imageScale ?? 0.5);
+    t.repeat.set(k, k);
+    t.needsUpdate = true;
+    return t;
+  }, [print, p.imageScale]);
   const color = tint ? shadeHex(p.color, tint) : p.color;
   const map = partTexture(p);
+  if (printMap)
+    return p.kind === "velvet" ? (
+      <meshPhysicalMaterial key={printMap.uuid} map={printMap} color={tint ? shadeHex("#ffffff", tint) : "#ffffff"} roughness={0.85} sheen={1} sheenRoughness={0.4} />
+    ) : (
+      <meshStandardMaterial key={printMap.uuid} map={printMap} color={tint ? shadeHex("#ffffff", tint) : "#ffffff"} roughness={p.kind === "leather" ? 0.45 : 0.95} />
+    );
   switch (p.kind) {
     case "velvet":
       return <meshPhysicalMaterial color={color} roughness={0.85} sheen={1} sheenColor={shadeHex(p.color, 0.35)} sheenRoughness={0.4} />;
@@ -769,8 +785,68 @@ function WallCabinets({ it }: { it: Item }) {
   return <Wardrobe it={{ ...it, parts: { body, handles } }} />;
 }
 
+function Cutout({ it }: { it: Item }) {
+  const tex = useImageTexture(it.imageId);
+  const face = useRef<THREE.Mesh>(null);
+  const v = useMemo(() => new THREE.Vector3(), []);
+  useFrame(({ camera }) => {
+    if (!it.billboard || !face.current) return;
+    face.current.getWorldPosition(v);
+    face.current.lookAt(camera.position.x, v.y, camera.position.z);
+  });
+  return (
+    <group>
+      <mesh ref={face} position={[0, it.h / 2, 0]} castShadow>
+        <planeGeometry args={[it.w, it.h]} />
+        {tex ? (
+          <meshStandardMaterial key={tex.uuid} map={tex} transparent alphaTest={0.35} side={THREE.DoubleSide} roughness={0.8} />
+        ) : (
+          <meshStandardMaterial key="none" color="#e7e1d8" side={THREE.DoubleSide} />
+        )}
+      </mesh>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.006, 0]} scale={[1, 0.35, 1]}>
+        <circleGeometry args={[it.w * 0.5, 32]} />
+        <meshBasicMaterial color="#000000" transparent opacity={0.18} depthWrite={false} />
+      </mesh>
+    </group>
+  );
+}
+
+function Picture({ it, frame }: { it: Item; frame: boolean }) {
+  const tex = useImageTexture(it.imageId);
+  const { w: W, h: H, d: D } = it;
+  const inset = frame ? 0.035 : 0;
+  return (
+    <group>
+      {frame && it.parts.frame && <B p={[0, H / 2, 0]} s={[W, H, D]} m={it.parts.frame} />}
+      <mesh position={[0, H / 2, D / 2 + 0.002]}>
+        <planeGeometry args={[W - inset * 2, H - inset * 2]} />
+        {tex ? <meshStandardMaterial key={tex.uuid} map={tex} transparent={!frame} alphaTest={frame ? 0 : 0.3} roughness={0.7} /> : <meshStandardMaterial key="none" color="#e7e1d8" />}
+      </mesh>
+    </group>
+  );
+}
+
+function PhotoRug({ it }: { it: Item }) {
+  const tex = useImageTexture(it.imageId);
+  return (
+    <mesh rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.012, 0]} receiveShadow>
+      <planeGeometry args={[it.w, it.d]} />
+      {tex ? <meshStandardMaterial key={tex.uuid} map={tex} transparent alphaTest={0.3} roughness={1} /> : <meshStandardMaterial key="none" color="#c8b8a2" />}
+    </mesh>
+  );
+}
+
 export function ItemModel({ it }: { it: Item }) {
   switch (it.defId) {
+    case "cutout":
+      return <Cutout it={it} />;
+    case "poster":
+      return <Picture it={it} frame />;
+    case "decal":
+      return <Picture it={it} frame={false} />;
+    case "photorug":
+      return <PhotoRug it={it} />;
     case "sofa3":
       return <Sofa it={it} seats={3} />;
     case "sofa2":
