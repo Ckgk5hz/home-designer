@@ -52,6 +52,14 @@ A web app for designing a home together: drag in rooms, style them, bring in rea
 - Shopping list grouped by room: real prices from saved links or ballpark estimates you can overwrite, store search links, bought checkboxes, totals, what everyone agrees on, vetoed pieces kept aside, CSV export
 - Share: a link that carries the whole design, votes and notes inside its #fragment (nothing is uploaded), or a project file that also carries your pictures. Opening a link asks who you are
 
+## Realistic rendering
+
+- Image-based lighting built on the fly from glowing panels (sky, sun disc, horizon, floor bounce, lamps after dark), so glossy surfaces reflect something believable without downloading an HDR
+- Physically based materials, shared and cached per look: fabric with a woven normal map and sheen, velvet, pebbled leather with clearcoat, lacquered wood with grain relief, polished marble, ceramic and brass
+- Physical floors (clearcoat on tile, marble and wood, sheen on carpet) and relief on brick and panelled walls
+- Contact-hardening soft shadows (PCSS), ambient occlusion (N8AO), bloom on lamps, Khronos PBR Neutral tone mapping so paint swatches stay true, SMAA and a light vignette
+- Fast, Balanced and Best quality levels in the floating scene bar
+
 ## Run it
 
 ```bash

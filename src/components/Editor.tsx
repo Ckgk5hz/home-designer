@@ -1,8 +1,8 @@
 "use client";
 
 import dynamic from "next/dynamic";
-import { useEffect, useState } from "react";
-import { useStore, type LightsMode } from "@/lib/store";
+import { useEffect, useRef, useState } from "react";
+import { useStore, type LightsMode, type Quality } from "@/lib/store";
 import { formatHour } from "@/lib/daylight";
 import Palette from "./Palette";
 import { PeopleSwitcher } from "./Together";
@@ -24,14 +24,20 @@ const TIMES: [number, string][] = [
   [21, "Night"],
 ];
 
-function TimeOfDay() {
+/** Floating controls over the 3D views: time of day, lights, walls and render quality. */
+function SceneBar({ walk }: { walk: boolean }) {
   const hour = useStore((s) => s.hour);
   const setHour = useStore((s) => s.setHour);
   const lights = useStore((s) => s.lights);
   const setLights = useStore((s) => s.setLights);
+  const cutaway = useStore((s) => s.cutaway);
+  const setCutaway = useStore((s) => s.setCutaway);
+  const quality = useStore((s) => s.quality);
+  const setQuality = useStore((s) => s.setQuality);
+  const select = "rounded-md border border-stone-200 bg-white/80 px-1.5 py-0.5 text-xs text-stone-700";
   return (
-    <div className="flex items-center gap-3">
-      <div className="flex items-center gap-2 rounded-lg bg-stone-100 px-2.5 py-1">
+    <div className="pointer-events-none absolute inset-x-3 top-3 z-10 flex justify-center">
+      <div className="pointer-events-auto flex flex-wrap items-center gap-x-3 gap-y-1.5 rounded-2xl border border-white/60 bg-white/75 px-3 py-2 text-xs text-stone-600 shadow-lg backdrop-blur-md">
         <span className="text-sm" aria-hidden>
           {hour < 6.5 || hour > 19.3 ? "☾" : "☀"}
         </span>
@@ -43,30 +49,69 @@ function TimeOfDay() {
           step={0.25}
           value={hour}
           onChange={(e) => setHour(Number(e.target.value))}
-          className="w-32 accent-orange-500"
+          className="w-28 accent-orange-500"
         />
-        <span className="w-16 text-xs tabular-nums text-stone-700">{formatHour(hour)}</span>
+        <span className="w-16 whitespace-nowrap tabular-nums text-stone-800">{formatHour(hour)}</span>
+        <div className="flex gap-0.5">
+          {TIMES.map(([h, label]) => (
+            <button
+              key={label}
+              onClick={() => setHour(h)}
+              className={`whitespace-nowrap rounded-md px-2 py-1 ${Math.abs(hour - h) < 0.01 ? "bg-orange-100 text-orange-700" : "hover:bg-stone-100"}`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+        <label className="flex items-center gap-1.5">
+          Lights
+          <select value={lights} onChange={(e) => setLights(e.target.value as LightsMode)} className={select}>
+            <option value="auto">Auto</option>
+            <option value="on">On</option>
+            <option value="off">Off</option>
+          </select>
+        </label>
+        {!walk && (
+          <label className="flex items-center gap-1.5 whitespace-nowrap">
+            <input type="checkbox" checked={cutaway} onChange={(e) => setCutaway(e.target.checked)} className="accent-orange-500" />
+            Low walls
+          </label>
+        )}
+        <label className="flex items-center gap-1.5" title="Render quality">
+          <span aria-hidden>✨</span>
+          <select aria-label="Render quality" value={quality} onChange={(e) => setQuality(e.target.value as Quality)} className={select}>
+            <option value="low">Fast</option>
+            <option value="medium">Balanced</option>
+            <option value="high">Best</option>
+          </select>
+        </label>
       </div>
-      <div className="hidden gap-1 xl:flex">
-        {TIMES.map(([h, label]) => (
-          <button
-            key={label}
-            onClick={() => setHour(h)}
-            className={`rounded-md px-2 py-1 text-xs ${Math.abs(hour - h) < 0.01 ? "bg-orange-100 text-orange-700" : "text-stone-500 hover:bg-stone-100"}`}
-          >
-            {label}
-          </button>
-        ))}
-      </div>
-      <label className="flex items-center gap-1.5 text-sm text-stone-600">
-        Lights
-        <select value={lights} onChange={(e) => setLights(e.target.value as LightsMode)} className="rounded-md border border-stone-200 bg-white px-1.5 py-0.5 text-sm">
-          <option value="auto">Auto</option>
-          <option value="on">On</option>
-          <option value="off">Off</option>
-        </select>
-      </label>
     </div>
+  );
+}
+
+function MoreMenu() {
+  const loadSample = useStore((s) => s.loadSample);
+  const clearAll = useStore((s) => s.clearAll);
+  const ref = useRef<HTMLDetailsElement>(null);
+  const run = (f: () => void) => () => {
+    f();
+    if (ref.current) ref.current.open = false;
+  };
+  return (
+    <details ref={ref} className="relative">
+      <summary className="flex cursor-pointer list-none items-center rounded-lg px-2.5 py-1.5 text-sm text-stone-600 hover:bg-stone-100" aria-label="More">
+        •••
+      </summary>
+      <div className="absolute right-0 top-10 z-30 flex w-44 flex-col rounded-xl border border-stone-200 bg-white p-1 shadow-xl">
+        <button onClick={run(loadSample)} className="rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-stone-100">
+          Sample 2BHK
+        </button>
+        <button onClick={run(clearAll)} className="rounded-lg px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50">
+          Clear
+        </button>
+      </div>
+    </details>
   );
 }
 
@@ -105,10 +150,6 @@ export default function Editor() {
   const setView = useStore((s) => s.setView);
   const unit = useStore((s) => s.unit);
   const setUnit = useStore((s) => s.setUnit);
-  const cutaway = useStore((s) => s.cutaway);
-  const setCutaway = useStore((s) => s.setCutaway);
-  const loadSample = useStore((s) => s.loadSample);
-  const clearAll = useStore((s) => s.clearAll);
   const [hydrated, setHydrated] = useState(false);
   const [panel, setPanel] = useState<"shop" | "share" | null>(null);
 
@@ -157,37 +198,26 @@ export default function Editor() {
       <header className="flex items-center gap-4 border-b border-stone-200 bg-white px-4 py-2.5">
         <div className="flex items-center gap-2">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-orange-500 text-white">⌂</span>
-          <span className="font-semibold text-stone-800">Home Designer</span>
+          <span className="whitespace-nowrap font-semibold text-stone-800">Home Designer</span>
         </div>
         <Toggle value={view} options={[["2d", "2D plan"], ["3d", "3D"], ["walk", "Walk"]]} onChange={setView} />
-        {view === "3d" && (
-          <label className="flex items-center gap-2 text-sm text-stone-600">
-            <input type="checkbox" checked={cutaway} onChange={(e) => setCutaway(e.target.checked)} className="accent-orange-500" />
-            Low walls
-          </label>
-        )}
-        {view !== "2d" && <TimeOfDay />}
         <div className="ml-auto flex items-center gap-2">
           <PeopleSwitcher />
-          <button onClick={() => setPanel("shop")} className="rounded-lg px-3 py-1.5 text-sm text-stone-700 hover:bg-stone-100">
-            🛒 Shopping list
+          <button onClick={() => setPanel("shop")} className="whitespace-nowrap rounded-lg px-3 py-1.5 text-sm text-stone-700 hover:bg-stone-100">
+            <span aria-hidden>🛒</span> Shopping list
           </button>
           <button onClick={() => setPanel("share")} className="rounded-lg bg-stone-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-stone-700">
             Share
           </button>
           <Toggle value={unit} options={[["ft", "ft"], ["m", "m"]]} onChange={setUnit} />
-          <button onClick={loadSample} className="rounded-lg px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-100">
-            Sample 2BHK
-          </button>
-          <button onClick={clearAll} className="rounded-lg px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-100">
-            Clear
-          </button>
+          <MoreMenu />
         </div>
       </header>
       <div className="flex min-h-0 flex-1">
         <Palette />
         <main className="relative min-w-0 flex-1">
           {view === "2d" ? <PlanView /> : <View3D />}
+          {view !== "2d" && <SceneBar walk={view === "walk"} />}
           {view === "walk" && <WalkHint />}
         </main>
         <Inspector />

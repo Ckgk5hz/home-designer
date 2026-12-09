@@ -13,6 +13,7 @@ const uid = () => Math.random().toString(36).slice(2, 10);
 
 export type ViewMode = "2d" | "3d" | "walk";
 export type LightsMode = "auto" | "on" | "off";
+export type Quality = "low" | "medium" | "high";
 
 interface State {
   rooms: Room[];
@@ -31,6 +32,9 @@ interface State {
   lights: LightsMode;
   setHour: (h: number) => void;
   setLights: (l: LightsMode) => void;
+  /** Rendering quality for the 3D views. */
+  quality: Quality;
+  setQuality: (q: Quality) => void;
   /** Everyone designing together, and which of them is using this screen. */
   people: Person[];
   me: string;
@@ -223,6 +227,8 @@ export const useStore = create<State>()(
       lights: "auto",
       setHour: (hour) => set({ hour }),
       setLights: (lights) => set({ lights }),
+      quality: "high",
+      setQuality: (quality) => set({ quality }),
       people: DEFAULT_PEOPLE,
       me: DEFAULT_PEOPLE[0].id,
       votes: {},
@@ -424,7 +430,7 @@ export const useStore = create<State>()(
         }
         return state as State;
       },
-      partialize: (s) => ({ rooms: s.rooms, items: s.items, finds: s.finds, unit: s.unit, view: s.view, cutaway: s.cutaway, hour: s.hour, lights: s.lights, people: s.people, me: s.me, votes: s.votes, comments: s.comments, bought: s.bought }),
+      partialize: (s) => ({ rooms: s.rooms, items: s.items, finds: s.finds, unit: s.unit, view: s.view, cutaway: s.cutaway, hour: s.hour, lights: s.lights, quality: s.quality, people: s.people, me: s.me, votes: s.votes, comments: s.comments, bought: s.bought }),
     },
   ),
 );
