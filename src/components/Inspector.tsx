@@ -4,6 +4,7 @@ import { OPENING_DEFAULTS, ROOM_PRESETS } from "@/lib/catalog";
 import { useState } from "react";
 import { useStore } from "@/lib/store";
 import StylePanel from "./StylePanel";
+import ItemPanel from "./ItemPanel";
 import { formatArea, fromDisplay, toDisplay } from "@/lib/units";
 import type { Opening, OpeningKind, Room, WallSide } from "@/lib/types";
 
@@ -200,14 +201,18 @@ function OpeningPanel({ room, o }: { room: Room; o: Opening }) {
 export default function Inspector() {
   const selection = useStore((s) => s.selection);
   const rooms = useStore((s) => s.rooms);
-  const room = selection ? rooms.find((r) => r.id === selection.roomId) : undefined;
+  const items = useStore((s) => s.items);
+  const item = selection?.kind === "item" ? items.find((i) => i.id === selection.itemId) : undefined;
+  const room = selection && selection.kind !== "item" ? rooms.find((r) => r.id === selection.roomId) : undefined;
   const opening = selection?.kind === "opening" ? room?.openings.find((o) => o.id === selection.openingId) : undefined;
   const total = rooms.reduce((s, r) => s + r.w * r.d, 0);
   const unit = useStore((s) => s.unit);
 
   return (
     <aside className="w-80 shrink-0 overflow-y-auto border-l border-stone-200 bg-white/80 p-4">
-      {room && opening ? (
+      {item ? (
+        <ItemPanel item={item} />
+      ) : room && opening ? (
         <OpeningPanel room={room} o={opening} />
       ) : room ? (
         <RoomPanel room={room} />
@@ -215,7 +220,7 @@ export default function Inspector() {
         <div className="flex flex-col gap-3 text-sm text-stone-600">
           <h2 className="text-lg font-semibold text-stone-800">Your home</h2>
           <p>
-            {rooms.length} rooms · {formatArea(total, unit)}
+            {rooms.length} rooms · {formatArea(total, unit)} · {items.length} pieces of furniture
           </p>
           <p className="text-xs text-stone-500">Select a room to change its size, colours and doors.</p>
         </div>

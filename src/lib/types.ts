@@ -43,6 +43,7 @@ export type RoomType =
 export type Selection =
   | { kind: "room"; roomId: string }
   | { kind: "opening"; roomId: string; openingId: string }
+  | { kind: "item"; itemId: string }
   | null;
 
 export type WallPattern = "paint" | "stripes" | "damask" | "blockprint" | "trellis" | "brick" | "panelling";
@@ -69,4 +70,30 @@ export interface FloorFinish {
   /** Tile edge or plank width, in metres. */
   size: number;
   layout: TileLayout;
+}
+
+export type MatKind = "fabric" | "velvet" | "leather" | "wood" | "metal" | "brass" | "glass" | "marble" | "lacquer" | "cane" | "ceramic" | "plant";
+
+export interface PartMaterial {
+  kind: MatKind;
+  color: string;
+}
+
+export type Mount = "floor" | "wall" | "ceiling";
+
+export interface Item {
+  id: string;
+  defId: string;
+  name: string;
+  /** Plan position of the footprint centre, in metres. */
+  x: number;
+  y: number;
+  /** Clockwise rotation on the plan, in degrees. 0 means the front faces south (down the plan). */
+  rot: number;
+  /** Height of the bottom above the floor, for wall-mounted items. */
+  elevation: number;
+  w: number;
+  d: number;
+  h: number;
+  parts: Record<string, PartMaterial>;
 }

@@ -6,14 +6,18 @@ import { snapEdge, snapMove, wallGaps, wallLength, wallLine, wallPieces, wallSta
 import { formatArea, formatLength } from "@/lib/units";
 import { useStore } from "@/lib/store";
 import { floorTexture } from "@/lib/textures";
-import type { Opening, Room, RoomType, WallSide } from "@/lib/types";
+import type { Item, Opening, Room, RoomType, WallSide } from "@/lib/types";
+import { furnitureById } from "@/lib/furniture";
+import { roomAt } from "@/lib/placement";
 
 type Box = { x: number; y: number; w: number; h: number };
 type Edge = "n" | "s" | "e" | "w" | "se";
 
 type Drag =
   | { mode: "pan"; sx: number; sy: number; box: Box }
-  | { mode: "move"; id: string; sx: number; sy: number; ox: number; oy: number; moved: boolean }
+  | { mode: "move"; id: string; sx: number; sy: number; ox: number; oy: number; moved: boolean; carry: { id: string; x: number; y: number }[] }
+  | { mode: "item"; id: string; gx: number; gy: number }
+  | { mode: "rotate"; id: string; free: boolean }
   | { mode: "resize"; id: string; edge: Edge; start: Room }
   | { mode: "opening"; roomId: string; openingId: string; grab: number };
 
@@ -45,6 +49,10 @@ export default function PlanView() {
   const updateRoom = useStore((s) => s.updateRoom);
   const updateOpening = useStore((s) => s.updateOpening);
   const addRoom = useStore((s) => s.addRoom);
+  const items = useStore((s) => s.items);
+  const moveItem = useStore((s) => s.moveItem);
+  const updateItem = useStore((s) => s.updateItem);
+  const addItem = useStore((s) => s.addItem);
 
   const svgRef = useRef<SVGSVGElement>(null);
   const [box, setBox] = useState<Box>(() => fitBox(useStore.getState().rooms));
@@ -120,6 +128,18 @@ export default function PlanView() {
       d.moved = true;
       const snapped = snapMove(room, d.ox + p.x - d.sx, d.oy + p.y - d.sy, all);
       updateRoom(d.id, snapped);
+      // Furniture inside the room moves with it.
+      const dx = snapped.x - d.ox;
+      const dy = snapped.y - d.oy;
+      for (const c of d.carry) updateItem(c.id, { x: c.x + dx, y: c.y + dy });
+    } else if (d.mode === "item") {
+      moveItem(d.id, p.x - d.gx, p.y - d.gy);
+    } else if (d.mode === "rotate") {
+      const it = useStore.getState().items.find((q) => q.id === d.id);
+      if (!it) return;
+      let deg = (Math.atan2(-(p.x - it.x), p.y - it.y) * 180) / Math.PI;
+      deg = e.shiftKey ? Math.round(deg) : Math.round(deg / 15) * 15;
+      updateItem(d.id, { rot: ((deg % 360) + 360) % 360 });
     } else if (d.mode === "resize") {
       const r = d.start;
       let { x, y, w, d: dep } = r;
@@ -154,15 +174,20 @@ export default function PlanView() {
 
   const onDrop = (e: React.DragEvent) => {
     e.preventDefault();
+    const p = toWorld(e.clientX, e.clientY);
+    const defId = e.dataTransfer.getData("application/x-item");
+    if (defId) {
+      addItem(defId, p.x, p.y);
+      return;
+    }
     const type = e.dataTransfer.getData("application/x-room") as RoomType;
     if (!type) return;
-    const p = toWorld(e.clientX, e.clientY);
     const id = addRoom(type, 0, 0);
     const room = useStore.getState().rooms.find((r) => r.id === id)!;
     updateRoom(id, snapMove(room, p.x - room.w / 2, p.y - room.d / 2, useStore.getState().rooms));
   };
 
-  const selectedRoomId = selection?.roomId;
+  const selectedRoomId = selection && selection.kind !== "item" ? selection.roomId : null;
   const handle = Math.max(10 * px, 0.12);
 
   return (
@@ -212,10 +237,32 @@ export default function PlanView() {
           onPointerDown={(e) => {
             select({ kind: "room", roomId: r.id });
             const p = toWorld(e.clientX, e.clientY);
-            startDrag(e, { mode: "move", id: r.id, sx: p.x, sy: p.y, ox: r.x, oy: r.y, moved: false });
+            const carry = useStore
+              .getState()
+              .items.filter((it) => roomAt(it.x, it.y, [r]))
+              .map((it) => ({ id: it.id, x: it.x, y: it.y }));
+            startDrag(e, { mode: "move", id: r.id, sx: p.x, sy: p.y, ox: r.x, oy: r.y, moved: false, carry });
           }}
         />
       ))}
+
+      {/* Furniture on the floor (rugs first) */}
+      {[...items]
+        .filter((it) => furnitureById(it.defId)?.mount !== "ceiling")
+        .sort((a, b) => rank(a) - rank(b))
+        .map((it) => (
+          <ItemShape
+            key={it.id}
+            it={it}
+            px={px}
+            selected={selection?.kind === "item" && selection.itemId === it.id}
+            onPointerDown={(e) => {
+              select({ kind: "item", itemId: it.id });
+              const p = toWorld(e.clientX, e.clientY);
+              startDrag(e, { mode: "item", id: it.id, gx: p.x - it.x, gy: p.y - it.y });
+            }}
+          />
+        ))}
 
       {/* Walls with gaps for doors, windows and openings */}
       {rooms.map((r) =>
@@ -269,12 +316,38 @@ export default function PlanView() {
         )),
       )}
 
+      {/* Ceiling fixtures as dashed outlines */}
+      {items
+        .filter((it) => furnitureById(it.defId)?.mount === "ceiling")
+        .map((it) => (
+          <ItemShape
+            key={it.id}
+            it={it}
+            px={px}
+            ceiling
+            selected={selection?.kind === "item" && selection.itemId === it.id}
+            onPointerDown={(e) => {
+              select({ kind: "item", itemId: it.id });
+              const p = toWorld(e.clientX, e.clientY);
+              startDrag(e, { mode: "item", id: it.id, gx: p.x - it.x, gy: p.y - it.y });
+            }}
+          />
+        ))}
+
       {/* Labels */}
       {rooms.map((r) => {
         const fs = Math.min(Math.max(Math.min(r.w, r.d) * 0.11, 0.16), 0.32);
         return (
           <g key={`l-${r.id}`} pointerEvents="none" textAnchor="middle">
-            <text x={r.x + r.w / 2} y={r.y + r.d / 2 - fs * 0.2} fontSize={fs} fontWeight={600} fill="#2b2724" stroke="#fffaf3" strokeWidth={fs * 0.22} paintOrder="stroke" strokeLinejoin="round">
+            <text
+              pointerEvents="auto"
+              className="cursor-pointer"
+              onPointerDown={(e) => {
+                e.stopPropagation();
+                select({ kind: "room", roomId: r.id });
+              }}
+              x={r.x + r.w / 2}
+              y={r.y + r.d / 2 - fs * 0.2} fontSize={fs} fontWeight={600} fill="#2b2724" stroke="#fffaf3" strokeWidth={fs * 0.22} paintOrder="stroke" strokeLinejoin="round">
               {r.name}
             </text>
             <text x={r.x + r.w / 2} y={r.y + r.d / 2 + fs * 1.05} fontSize={fs * 0.75} fill="#4a433c" stroke="#fffaf3" strokeWidth={fs * 0.18} paintOrder="stroke" strokeLinejoin="round">
@@ -325,7 +398,103 @@ export default function PlanView() {
             ))}
           </g>
         ))}
+      {items
+        .filter((it) => selection?.kind === "item" && selection.itemId === it.id)
+        .map((it) => {
+          const a = (it.rot * Math.PI) / 180;
+          const reach = it.d / 2 + Math.max(0.3, 18 * px);
+          const hx = it.x - Math.sin(a) * reach;
+          const hy = it.y + Math.cos(a) * reach;
+          return (
+            <g key={`rot-${it.id}`}>
+              <line x1={it.x} y1={it.y} x2={hx} y2={hy} stroke="#e0703a" strokeWidth={1.5 * px} strokeDasharray={`${4 * px} ${3 * px}`} pointerEvents="none" />
+              <circle
+                cx={hx}
+                cy={hy}
+                r={handle * 0.6}
+                fill="#fff"
+                stroke="#e0703a"
+                strokeWidth={2 * px}
+                style={{ cursor: "grab" }}
+                onPointerDown={(e) => startDrag(e, { mode: "rotate", id: it.id, free: e.shiftKey })}
+              />
+            </g>
+          );
+        })}
     </svg>
+  );
+}
+
+const rank = (it: Item) => (it.defId.startsWith("rug") ? 0 : furnitureById(it.defId)?.mount === "wall" ? 2 : 1);
+
+function ItemShape({
+  it,
+  px,
+  selected,
+  ceiling = false,
+  onPointerDown,
+}: {
+  it: Item;
+  px: number;
+  selected: boolean;
+  ceiling?: boolean;
+  onPointerDown: (e: React.PointerEvent) => void;
+}) {
+  const def = furnitureById(it.defId);
+  const parts = Object.values(it.parts);
+  const main = parts[0]?.color ?? "#cccccc";
+  const accent = parts[1]?.color ?? main;
+  const stroke = selected ? "#e0703a" : "#3d3630";
+  const round = ["coffeeround", "ruground", "pouf", "plant", "fan", "pendant", "tablelamp", "floorlamp"].includes(it.defId);
+  const fs = Math.min(0.16, Math.max(0.08, Math.min(it.w, it.d) * 0.16));
+  return (
+    <g transform={`translate(${it.x} ${it.y}) rotate(${it.rot})`} onPointerDown={onPointerDown} className="cursor-move">
+      {round ? (
+        <ellipse
+          rx={it.w / 2}
+          ry={it.d / 2}
+          fill={ceiling ? "transparent" : main}
+          fillOpacity={0.9}
+          stroke={stroke}
+          strokeWidth={(selected ? 2.2 : 1) * px}
+          strokeDasharray={ceiling ? `${5 * px} ${3 * px}` : undefined}
+        />
+      ) : (
+        <rect
+          x={-it.w / 2}
+          y={-it.d / 2}
+          width={it.w}
+          height={Math.max(it.d, 0.03)}
+          rx={Math.min(0.05, it.d / 4)}
+          fill={main}
+          fillOpacity={it.defId.startsWith("rug") ? 0.75 : 0.92}
+          stroke={stroke}
+          strokeWidth={(selected ? 2.2 : 1) * px}
+        />
+      )}
+      {it.defId.startsWith("rug") && !round && (
+        <rect x={-it.w / 2 + 0.12} y={-it.d / 2 + 0.12} width={it.w - 0.24} height={it.d - 0.24} fill="none" stroke={accent} strokeWidth={0.04} />
+      )}
+      {def?.againstWall && it.d > 0.2 && <rect x={-it.w / 2} y={-it.d / 2} width={it.w} height={Math.min(0.16, it.d * 0.22)} fill={accent} fillOpacity={0.9} pointerEvents="none" />}
+      {it.defId.startsWith("bed") && (
+        <rect x={-it.w / 2 + 0.06} y={it.d / 2 - it.d * 0.42} width={it.w - 0.12} height={it.d * 0.38} fill={it.parts.throw?.color ?? accent} fillOpacity={0.9} pointerEvents="none" />
+      )}
+      {it.w > 0.7 && it.d > 0.35 && !it.defId.startsWith("rug") && (
+        <text
+          y={fs * 0.35}
+          fontSize={fs}
+          textAnchor="middle"
+          fill="#1f1d1a"
+          stroke="#fffaf3"
+          strokeWidth={fs * 0.2}
+          paintOrder="stroke"
+          pointerEvents="none"
+          transform={it.rot > 90 && it.rot < 270 ? "rotate(180)" : undefined}
+        >
+          {it.name}
+        </text>
+      )}
+    </g>
   );
 }
 

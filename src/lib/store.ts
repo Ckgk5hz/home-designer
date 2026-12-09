@@ -5,7 +5,9 @@ import { persist } from "zustand/middleware";
 import { MIN_ROOM, OPENING_DEFAULTS, presetFor } from "./catalog";
 import { clampOpening, wallLength } from "./geometry";
 import { DEFAULT_FINISHES } from "./finishes";
-import type { Opening, OpeningKind, Room, RoomType, Selection, Unit, WallSide } from "./types";
+import type { Item, Opening, OpeningKind, PartMaterial, Room, RoomType, Selection, Unit, WallSide } from "./types";
+import { furnitureById } from "./furniture";
+import { newItemFromDef, placeItem } from "./placement";
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 
@@ -13,6 +15,7 @@ export type ViewMode = "2d" | "3d";
 
 interface State {
   rooms: Room[];
+  items: Item[];
   selection: Selection;
   unit: Unit;
   view: ViewMode;
@@ -25,6 +28,13 @@ interface State {
   addOpening: (roomId: string, kind: OpeningKind, wall: WallSide) => void;
   updateOpening: (roomId: string, openingId: string, patch: Partial<Opening>) => void;
   deleteOpening: (roomId: string, openingId: string) => void;
+  addItem: (defId: string, x: number, y: number) => string | null;
+  moveItem: (id: string, x: number, y: number) => void;
+  updateItem: (id: string, patch: Partial<Item>) => void;
+  setPart: (id: string, part: string, mat: Partial<PartMaterial>) => void;
+  rotateItem: (id: string, delta: number) => void;
+  deleteItem: (id: string) => void;
+  duplicateItem: (id: string) => void;
   select: (s: Selection) => void;
   setUnit: (u: Unit) => void;
   setView: (v: ViewMode) => void;
@@ -79,10 +89,71 @@ export function sampleFlat(): Room[] {
   }));
 }
 
+/** Furniture for the sample flat, placed with the same snapping rules as the editor. */
+export function sampleItems(rooms: Room[]): Item[] {
+  const byName = (n: string) => rooms.find((r) => r.name === n)!;
+  const items: Item[] = [];
+  const add = (defId: string, x: number, y: number, rot = 0, patch: Partial<Item> = {}) => {
+    const def = furnitureById(defId)!;
+    const it = { ...newItemFromDef(def, uid(), x, y), rot, ...patch };
+    const p = placeItem(it, rooms);
+    items.push({ ...it, x: p.x, y: p.y, rot: p.rot });
+  };
+  const living = byName("Living room");
+  add("rug", living.x + 2.6, living.y + 2.6);
+  add("sofa3", living.x + 2.6, living.y + living.d - 0.5);
+  add("coffee", living.x + 2.6, living.y + 2.5);
+  add("armchair", living.x + 0.9, living.y + 3.0, 45);
+  add("jhoola", living.x + 1.0, living.y + 0.9);
+  add("tvunit", living.x + 4.6, living.y + 1.3);
+  add("plant", living.x + 4.55, living.y + 3.85);
+  add("fan", living.x + 2.6, living.y + 2.4);
+  add("art", living.x + 2.6, living.y + living.d - 0.1);
+  const pooja = byName("Pooja");
+  add("mandir", pooja.x + pooja.w / 2, pooja.y + 0.3);
+  const dining = byName("Dining");
+  const cx = dining.x + dining.w / 2;
+  const cy = dining.y + dining.d / 2 - 0.1;
+  add("dining4", cx, cy);
+  add("chair", cx - 0.3, cy - 0.62);
+  add("chair", cx + 0.3, cy - 0.62);
+  add("chair", cx - 0.3, cy + 0.62, 180);
+  add("chair", cx + 0.3, cy + 0.62, 180);
+  add("pendant", cx, cy);
+  const kitchen = byName("Kitchen");
+  add("counter", kitchen.x + kitchen.w / 2 + 0.05, kitchen.y + 0.3);
+  add("fridge", kitchen.x + kitchen.w - 0.4, kitchen.y + kitchen.d - 0.5);
+  add("wallcab", kitchen.x + kitchen.w / 2, kitchen.y + 0.2);
+  const bed = byName("Master bedroom");
+  add("bedqueen", bed.x + 2.0, bed.y + 0.9);
+  add("nightstand", bed.x + 0.85, bed.y + 0.3);
+  add("nightstand", bed.x + 3.15, bed.y + 0.3);
+  add("wardrobe", bed.x + 2.0, bed.y + bed.d - 0.3);
+  add("rug", bed.x + 2.0, bed.y + 2.6, 0, { w: 1.8, d: 1.2, parts: { field: { kind: "fabric", color: "#d9c2a3" }, border: { kind: "fabric", color: "#8c5a3c" } } });
+  add("curtains", bed.x + 0.1, bed.y + 1.95);
+  const bath = byName("Bathroom");
+  add("toilet", bath.x + 0.45, bath.y + bath.d - 0.4);
+  add("vanity", bath.x + bath.w - 0.3, bath.y + 1.4);
+  add("shower", bath.x + bath.w - 0.55, bath.y + bath.d - 0.55);
+  const bed2 = byName("Bedroom 2");
+  add("bedsingle", bed2.x + bed2.w - 0.7, bed2.y + 2.3);
+  add("desk", bed2.x + 0.9, bed2.y + bed2.d - 0.3);
+  add("officechair", bed2.x + 0.9, bed2.y + bed2.d - 0.95, 180);
+  add("bookshelf", bed2.x + 0.2, bed2.y + 1.6);
+  const balcony = byName("Balcony");
+  add("plant", balcony.x + 0.5, balcony.y + 0.5);
+  add("plant", balcony.x + balcony.w - 0.5, balcony.y + 0.5);
+  add("chowki", balcony.x + 3.8, balcony.y + 0.7);
+  return items;
+}
+
 export const useStore = create<State>()(
   persist(
     (set, get) => ({
-      rooms: sampleFlat(),
+      ...(() => {
+        const rooms = sampleFlat();
+        return { rooms, items: sampleItems(rooms) };
+      })(),
       selection: null,
       unit: "ft",
       view: "2d",
@@ -139,16 +210,50 @@ export const useStore = create<State>()(
         get().updateRoom(roomId, { openings: room.openings.filter((o) => o.id !== openingId) });
         set({ selection: { kind: "room", roomId } });
       },
+      addItem: (defId, x, y) => {
+        const def = furnitureById(defId);
+        if (!def) return null;
+        const it = newItemFromDef(def, uid(), x, y);
+        const p = placeItem(it, get().rooms);
+        const item = { ...it, x: p.x, y: p.y, rot: p.rot };
+        set({ items: [...get().items, item], selection: { kind: "item", itemId: item.id } });
+        return item.id;
+      },
+      moveItem: (id, x, y) =>
+        set({
+          items: get().items.map((it) => {
+            if (it.id !== id) return it;
+            const p = placeItem({ ...it, x, y }, get().rooms);
+            return { ...it, x: p.x, y: p.y, rot: p.rot };
+          }),
+        }),
+      updateItem: (id, patch) => set({ items: get().items.map((it) => (it.id === id ? { ...it, ...patch } : it)) }),
+      setPart: (id, part, mat) =>
+        set({
+          items: get().items.map((it) => (it.id === id ? { ...it, parts: { ...it.parts, [part]: { ...it.parts[part], ...mat } } } : it)),
+        }),
+      rotateItem: (id, delta) =>
+        set({ items: get().items.map((it) => (it.id === id ? { ...it, rot: (((it.rot + delta) % 360) + 360) % 360 } : it)) }),
+      deleteItem: (id) => set({ items: get().items.filter((it) => it.id !== id), selection: null }),
+      duplicateItem: (id) => {
+        const src = get().items.find((it) => it.id === id);
+        if (!src) return;
+        const copy = { ...src, id: uid(), x: src.x + 0.3, y: src.y + 0.3, parts: JSON.parse(JSON.stringify(src.parts)) };
+        set({ items: [...get().items, copy], selection: { kind: "item", itemId: copy.id } });
+      },
       select: (selection) => set({ selection }),
       setUnit: (unit) => set({ unit }),
       setView: (view) => set({ view }),
       setCutaway: (cutaway) => set({ cutaway }),
-      loadSample: () => set({ rooms: sampleFlat(), selection: null }),
-      clearAll: () => set({ rooms: [], selection: null }),
+      loadSample: () => {
+        const rooms = sampleFlat();
+        set({ rooms, items: sampleItems(rooms), selection: null });
+      },
+      clearAll: () => set({ rooms: [], items: [], selection: null }),
     }),
     {
       name: "home-designer-v1",
-      version: 2,
+      version: 3,
       migrate: (persisted, version) => {
         const state = persisted as { rooms?: (Room & { floorColor?: string; wallColor?: string })[] };
         if (version < 2 && state.rooms) {
@@ -162,9 +267,17 @@ export const useStore = create<State>()(
             };
           });
         }
+        const st = state as { rooms?: Room[]; items?: Item[] };
+        if (version < 3 && !st.items) {
+          try {
+            st.items = sampleItems(st.rooms ?? []);
+          } catch {
+            st.items = [];
+          }
+        }
         return state as State;
       },
-      partialize: (s) => ({ rooms: s.rooms, unit: s.unit, view: s.view, cutaway: s.cutaway }),
+      partialize: (s) => ({ rooms: s.rooms, items: s.items, unit: s.unit, view: s.view, cutaway: s.cutaway }),
     },
   ),
 );
