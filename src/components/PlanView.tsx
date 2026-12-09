@@ -1,0 +1,391 @@
+"use client";
+
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { WALL_HEIGHT, WALL_THICKNESS, MIN_ROOM } from "@/lib/catalog";
+import { snapEdge, snapMove, wallGaps, wallLength, wallLine, wallPieces, wallStart, snapGrid } from "@/lib/geometry";
+import { formatArea, formatLength } from "@/lib/units";
+import { useStore } from "@/lib/store";
+import type { Opening, Room, RoomType, WallSide } from "@/lib/types";
+
+type Box = { x: number; y: number; w: number; h: number };
+type Edge = "n" | "s" | "e" | "w" | "se";
+
+type Drag =
+  | { mode: "pan"; sx: number; sy: number; box: Box }
+  | { mode: "move"; id: string; sx: number; sy: number; ox: number; oy: number; moved: boolean }
+  | { mode: "resize"; id: string; edge: Edge; start: Room }
+  | { mode: "opening"; roomId: string; openingId: string; grab: number };
+
+const SIDES: WallSide[] = ["n", "s", "e", "w"];
+const INWARD: Record<WallSide, number> = { n: 1, s: -1, w: 1, e: -1 };
+
+/** Maps (along, across) wall coordinates to plan x/y. */
+function wallPoint(room: Room, wall: WallSide, along: number, across: number): [number, number] {
+  const line = wallLine(room, wall);
+  const c = line + across * INWARD[wall];
+  return wall === "n" || wall === "s" ? [along, c] : [c, along];
+}
+
+function fitBox(rooms: Room[]): Box {
+  if (!rooms.length) return { x: -2, y: -2, w: 16, h: 12 };
+  const minX = Math.min(...rooms.map((r) => r.x));
+  const minY = Math.min(...rooms.map((r) => r.y));
+  const maxX = Math.max(...rooms.map((r) => r.x + r.w));
+  const maxY = Math.max(...rooms.map((r) => r.y + r.d));
+  const pad = 2;
+  return { x: minX - pad, y: minY - pad, w: maxX - minX + pad * 2, h: maxY - minY + pad * 2 };
+}
+
+export default function PlanView() {
+  const rooms = useStore((s) => s.rooms);
+  const selection = useStore((s) => s.selection);
+  const unit = useStore((s) => s.unit);
+  const select = useStore((s) => s.select);
+  const updateRoom = useStore((s) => s.updateRoom);
+  const updateOpening = useStore((s) => s.updateOpening);
+  const addRoom = useStore((s) => s.addRoom);
+
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [box, setBox] = useState<Box>(() => fitBox(useStore.getState().rooms));
+  const [size, setSize] = useState({ w: 1, h: 1 });
+  const drag = useRef<Drag | null>(null);
+
+  // Keep the viewBox aspect ratio matched to the element so metres stay square.
+  useEffect(() => {
+    const el = svgRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => {
+      const { width, height } = entry.contentRect;
+      setSize({ w: width, h: height });
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  const view = useMemo(() => {
+    const aspect = size.w / Math.max(size.h, 1);
+    let { x, y, w, h } = box;
+    if (w / h > aspect) {
+      const nh = w / aspect;
+      y -= (nh - h) / 2;
+      h = nh;
+    } else {
+      const nw = h * aspect;
+      x -= (nw - w) / 2;
+      w = nw;
+    }
+    return { x, y, w, h };
+  }, [box, size]);
+
+  const px = view.w / Math.max(size.w, 1); // metres per screen pixel
+
+  const toWorld = useCallback((clientX: number, clientY: number) => {
+    const svg = svgRef.current!;
+    const pt = svg.createSVGPoint();
+    pt.x = clientX;
+    pt.y = clientY;
+    const p = pt.matrixTransform(svg.getScreenCTM()!.inverse());
+    return { x: p.x, y: p.y };
+  }, []);
+
+  const onWheel = (e: React.WheelEvent) => {
+    const p = toWorld(e.clientX, e.clientY);
+    const k = Math.exp(e.deltaY * 0.0015);
+    const w = Math.min(Math.max(view.w * k, 3), 200);
+    const f = w / view.w;
+    setBox({ x: p.x - (p.x - view.x) * f, y: p.y - (p.y - view.y) * f, w, h: view.h * f });
+  };
+
+  const startDrag = (e: React.PointerEvent, d: Drag) => {
+    e.stopPropagation();
+    svgRef.current?.setPointerCapture(e.pointerId);
+    drag.current = d;
+  };
+
+  const onPointerMove = (e: React.PointerEvent) => {
+    const d = drag.current;
+    if (!d) return;
+    const all = useStore.getState().rooms;
+    if (d.mode === "pan") {
+      const dx = (e.clientX - d.sx) * px;
+      const dy = (e.clientY - d.sy) * px;
+      setBox({ ...d.box, x: d.box.x - dx, y: d.box.y - dy });
+      return;
+    }
+    const p = toWorld(e.clientX, e.clientY);
+    if (d.mode === "move") {
+      const room = all.find((r) => r.id === d.id);
+      if (!room) return;
+      d.moved = true;
+      const snapped = snapMove(room, d.ox + p.x - d.sx, d.oy + p.y - d.sy, all);
+      updateRoom(d.id, snapped);
+    } else if (d.mode === "resize") {
+      const r = d.start;
+      let { x, y, w, d: dep } = r;
+      if (d.edge === "e" || d.edge === "se") w = Math.max(MIN_ROOM, snapEdge(p.x, "x", r.id, all) - r.x);
+      if (d.edge === "s" || d.edge === "se") dep = Math.max(MIN_ROOM, snapEdge(p.y, "y", r.id, all) - r.y);
+      if (d.edge === "w") {
+        const nx = Math.min(snapEdge(p.x, "x", r.id, all), r.x + r.w - MIN_ROOM);
+        w = r.x + r.w - nx;
+        x = nx;
+      }
+      if (d.edge === "n") {
+        const ny = Math.min(snapEdge(p.y, "y", r.id, all), r.y + r.d - MIN_ROOM);
+        dep = r.y + r.d - ny;
+        y = ny;
+      }
+      updateRoom(r.id, { x, y, w, d: dep });
+    } else if (d.mode === "opening") {
+      const room = all.find((r) => r.id === d.roomId);
+      const o = room?.openings.find((q) => q.id === d.openingId);
+      if (!room || !o) return;
+      const along = o.wall === "n" || o.wall === "s" ? p.x : p.y;
+      updateOpening(room.id, o.id, { offset: snapGrid(along - wallStart(room, o.wall) - d.grab) });
+    }
+  };
+
+  const onPointerUp = (e: React.PointerEvent) => {
+    const d = drag.current;
+    drag.current = null;
+    svgRef.current?.releasePointerCapture?.(e.pointerId);
+    if (d?.mode === "pan" && Math.hypot(e.clientX - d.sx, e.clientY - d.sy) < 3) select(null);
+  };
+
+  const onDrop = (e: React.DragEvent) => {
+    e.preventDefault();
+    const type = e.dataTransfer.getData("application/x-room") as RoomType;
+    if (!type) return;
+    const p = toWorld(e.clientX, e.clientY);
+    const id = addRoom(type, 0, 0);
+    const room = useStore.getState().rooms.find((r) => r.id === id)!;
+    updateRoom(id, snapMove(room, p.x - room.w / 2, p.y - room.d / 2, useStore.getState().rooms));
+  };
+
+  const selectedRoomId = selection?.roomId;
+  const handle = Math.max(10 * px, 0.12);
+
+  return (
+    <svg
+      ref={svgRef}
+      className="h-full w-full touch-none select-none bg-[#fbfaf7]"
+      viewBox={`${view.x} ${view.y} ${view.w} ${view.h}`}
+      onWheel={onWheel}
+      onPointerDown={(e) => startDrag(e, { mode: "pan", sx: e.clientX, sy: e.clientY, box: view })}
+      onPointerMove={onPointerMove}
+      onPointerUp={onPointerUp}
+      onDragOver={(e) => e.preventDefault()}
+      onDrop={onDrop}
+    >
+      <defs>
+        <pattern id="grid-minor" width={0.5} height={0.5} patternUnits="userSpaceOnUse">
+          <path d="M 0.5 0 L 0 0 0 0.5" fill="none" stroke="#ece8e1" strokeWidth={px} />
+        </pattern>
+        <pattern id="grid-major" width={5} height={5} patternUnits="userSpaceOnUse">
+          <rect width={5} height={5} fill="url(#grid-minor)" />
+          <path d="M 5 0 L 0 0 0 5" fill="none" stroke="#ddd6cb" strokeWidth={px * 1.2} />
+        </pattern>
+      </defs>
+      <rect x={view.x} y={view.y} width={view.w} height={view.h} fill="url(#grid-major)" />
+
+      {/* Floors */}
+      {rooms.map((r) => (
+        <rect
+          key={`f-${r.id}`}
+          x={r.x}
+          y={r.y}
+          width={r.w}
+          height={r.d}
+          fill={r.floorColor}
+          fillOpacity={0.45}
+          className="cursor-move"
+          onPointerDown={(e) => {
+            select({ kind: "room", roomId: r.id });
+            const p = toWorld(e.clientX, e.clientY);
+            startDrag(e, { mode: "move", id: r.id, sx: p.x, sy: p.y, ox: r.x, oy: r.y, moved: false });
+          }}
+        />
+      ))}
+
+      {/* Walls with gaps for doors, windows and openings */}
+      {rooms.map((r) =>
+        SIDES.map((side) => {
+          const start = wallStart(r, side);
+          const gaps = wallGaps(r, side, rooms);
+          const pieces = wallPieces(start, start + wallLength(r, side), gaps).filter(
+            (p) => p.y0 === 0 && p.y1 === WALL_HEIGHT,
+          );
+          return pieces.map((p, i) => {
+            const [x1, y1] = wallPoint(r, side, p.a, 0);
+            const [x2, y2] = wallPoint(r, side, p.b, 0);
+            return (
+              <line
+                key={`w-${r.id}-${side}-${i}`}
+                x1={x1}
+                y1={y1}
+                x2={x2}
+                y2={y2}
+                stroke="#2b2724"
+                strokeWidth={WALL_THICKNESS}
+                strokeLinecap="square"
+                pointerEvents="none"
+              />
+            );
+          });
+        }),
+      )}
+
+      {/* Opening symbols */}
+      {rooms.map((r) =>
+        r.openings.map((o) => (
+          <OpeningSymbol
+            key={o.id}
+            room={r}
+            o={o}
+            px={px}
+            selected={selection?.kind === "opening" && selection.openingId === o.id}
+            onPointerDown={(e) => {
+              select({ kind: "opening", roomId: r.id, openingId: o.id });
+              const p = toWorld(e.clientX, e.clientY);
+              const along = o.wall === "n" || o.wall === "s" ? p.x : p.y;
+              startDrag(e, {
+                mode: "opening",
+                roomId: r.id,
+                openingId: o.id,
+                grab: along - wallStart(r, o.wall) - o.offset,
+              });
+            }}
+          />
+        )),
+      )}
+
+      {/* Labels */}
+      {rooms.map((r) => {
+        const fs = Math.min(Math.max(Math.min(r.w, r.d) * 0.11, 0.16), 0.32);
+        return (
+          <g key={`l-${r.id}`} pointerEvents="none" textAnchor="middle">
+            <text x={r.x + r.w / 2} y={r.y + r.d / 2 - fs * 0.2} fontSize={fs} fontWeight={600} fill="#2b2724">
+              {r.name}
+            </text>
+            <text x={r.x + r.w / 2} y={r.y + r.d / 2 + fs * 1.05} fontSize={fs * 0.75} fill="#6b635a">
+              {formatLength(r.w, unit)} × {formatLength(r.d, unit)} · {formatArea(r.w * r.d, unit)}
+            </text>
+          </g>
+        );
+      })}
+
+      {/* Selection outline and resize handles */}
+      {rooms
+        .filter((r) => r.id === selectedRoomId)
+        .map((r) => (
+          <g key={`sel-${r.id}`}>
+            <rect
+              x={r.x}
+              y={r.y}
+              width={r.w}
+              height={r.d}
+              fill="none"
+              stroke="#e0703a"
+              strokeWidth={2 * px}
+              strokeDasharray={`${6 * px} ${4 * px}`}
+              pointerEvents="none"
+            />
+            {(
+              [
+                ["n", r.x + r.w / 2, r.y, "ns-resize"],
+                ["s", r.x + r.w / 2, r.y + r.d, "ns-resize"],
+                ["w", r.x, r.y + r.d / 2, "ew-resize"],
+                ["e", r.x + r.w, r.y + r.d / 2, "ew-resize"],
+                ["se", r.x + r.w, r.y + r.d, "nwse-resize"],
+              ] as [Edge, number, number, string][]
+            ).map(([edge, hx, hy, cursor]) => (
+              <rect
+                key={edge}
+                x={hx - handle / 2}
+                y={hy - handle / 2}
+                width={handle}
+                height={handle}
+                rx={handle * 0.25}
+                fill="#fff"
+                stroke="#e0703a"
+                strokeWidth={2 * px}
+                style={{ cursor }}
+                onPointerDown={(e) => startDrag(e, { mode: "resize", id: r.id, edge, start: { ...r } })}
+              />
+            ))}
+          </g>
+        ))}
+    </svg>
+  );
+}
+
+function OpeningSymbol({
+  room,
+  o,
+  px,
+  selected,
+  onPointerDown,
+}: {
+  room: Room;
+  o: Opening;
+  px: number;
+  selected: boolean;
+  onPointerDown: (e: React.PointerEvent) => void;
+}) {
+  const a = wallStart(room, o.wall) + o.offset;
+  const b = a + o.width;
+  const P = (along: number, across: number) => wallPoint(room, o.wall, along, across).join(",");
+  const color = selected ? "#e0703a" : "#5c544b";
+  const t = WALL_THICKNESS / 2;
+  return (
+    <g className="cursor-grab" onPointerDown={onPointerDown}>
+      {/* Generous hit area along the gap */}
+      <polygon points={`${P(a, -t * 1.6)} ${P(b, -t * 1.6)} ${P(b, t * 1.6)} ${P(a, t * 1.6)}`} fill="transparent" />
+      {o.kind === "door" && (
+        <>
+          <line
+            x1={wallPoint(room, o.wall, a, 0)[0]}
+            y1={wallPoint(room, o.wall, a, 0)[1]}
+            x2={wallPoint(room, o.wall, a, o.width)[0]}
+            y2={wallPoint(room, o.wall, a, o.width)[1]}
+            stroke={color}
+            strokeWidth={2 * px}
+          />
+          <path
+            d={`M ${P(a, o.width)} A ${o.width} ${o.width} 0 0 ${sweep(o.wall)} ${P(b, 0)}`}
+            fill="none"
+            stroke={color}
+            strokeWidth={1.2 * px}
+            strokeDasharray={`${4 * px} ${3 * px}`}
+          />
+        </>
+      )}
+      {o.kind === "window" && (
+        <>
+          <polygon points={`${P(a, -t)} ${P(b, -t)} ${P(b, t)} ${P(a, t)}`} fill="#dbeefa" stroke={color} strokeWidth={1.2 * px} />
+          <line
+            x1={wallPoint(room, o.wall, a, 0)[0]}
+            y1={wallPoint(room, o.wall, a, 0)[1]}
+            x2={wallPoint(room, o.wall, b, 0)[0]}
+            y2={wallPoint(room, o.wall, b, 0)[1]}
+            stroke={color}
+            strokeWidth={1.2 * px}
+          />
+        </>
+      )}
+      {o.kind === "opening" && (
+        <polygon
+          points={`${P(a, -t)} ${P(b, -t)} ${P(b, t)} ${P(a, t)}`}
+          fill="none"
+          stroke={color}
+          strokeWidth={1.2 * px}
+          strokeDasharray={`${4 * px} ${3 * px}`}
+        />
+      )}
+    </g>
+  );
+}
+
+/** SVG arc sweep flag so the swing curves the right way for each wall. */
+function sweep(wall: WallSide) {
+  return wall === "n" || wall === "e" ? 0 : 1;
+}
