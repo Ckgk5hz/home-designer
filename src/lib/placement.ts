@@ -1,6 +1,6 @@
 import { WALL_HEIGHT, WALL_THICKNESS } from "./catalog";
 import { furnitureById, type FurnitureDef } from "./furniture";
-import { wallLength, wallLine, wallStart } from "./geometry";
+import { wallGaps, wallLength, wallLine, wallStart } from "./geometry";
 import type { Item, Room, WallSide } from "./types";
 
 const SIDES: WallSide[] = ["n", "s", "e", "w"];
@@ -36,22 +36,29 @@ export function placeItem(item: Pick<Item, "x" | "y" | "rot" | "w" | "d" | "defI
   const room = roomAt(item.x, item.y, rooms);
   if (!room) return free;
 
-  let best: { side: WallSide; gap: number } | null = null;
-  for (const side of SIDES) {
+  const along = (side: WallSide) => (side === "n" || side === "s" ? item.x : item.y);
+  const clampAlong = (side: WallSide) => {
+    const start = wallStart(room, side);
+    const len = wallLength(room, side);
+    const half = Math.min(item.w / 2, len / 2);
+    return Math.min(Math.max(snap(along(side), 0.05), start + WALL_THICKNESS + half), start + len - WALL_THICKNESS - half);
+  };
+  // A wall spot is blocked when it would cover a door or open entry (curtains are meant to cover windows).
+  const blocked = (side: WallSide) => {
+    if (def.mount !== "wall" || def.id === "curtains") return false;
+    const a = clampAlong(side);
+    return wallGaps(room, side, rooms).some((g) => g.sill < 0.3 && g.a < a + item.w / 2 && g.b > a - item.w / 2);
+  };
+  const ranked = SIDES.map((side) => {
     const dist = Math.abs((side === "n" || side === "s" ? item.y : item.x) - wallLine(room, side));
-    const gap = dist - (WALL_THICKNESS + item.d / 2);
-    if (!best || gap < best.gap) best = { side, gap };
-  }
-  if (!best) return free;
+    return { side, gap: dist - (WALL_THICKNESS + item.d / 2) };
+  }).sort((p, q) => p.gap - q.gap);
+  const best = ranked.find((r) => !blocked(r.side)) ?? ranked[0];
   if (def.mount === "floor" && best.gap > WALL_SNAP) return free;
 
   const side = best.side;
   const normal = wallLine(room, side) + INWARD[side] * (WALL_THICKNESS + item.d / 2 + 0.003);
-  const start = wallStart(room, side);
-  const len = wallLength(room, side);
-  const along = side === "n" || side === "s" ? item.x : item.y;
-  const half = Math.min(item.w / 2, len / 2);
-  const a = Math.min(Math.max(snap(along, 0.05), start + WALL_THICKNESS + half), start + len - WALL_THICKNESS - half);
+  const a = clampAlong(side);
   return side === "n" || side === "s"
     ? { x: a, y: normal, rot: ROT_FOR_WALL[side], wall: side }
     : { x: normal, y: a, rot: ROT_FOR_WALL[side], wall: side };

@@ -9,6 +9,7 @@ import { floorTexture } from "@/lib/textures";
 import type { Item, Opening, Room, RoomType, WallSide } from "@/lib/types";
 import { furnitureById } from "@/lib/furniture";
 import { roomAt } from "@/lib/placement";
+import { useImageUrl } from "@/lib/imageStore";
 
 type Box = { x: number; y: number; w: number; h: number };
 type Edge = "n" | "s" | "e" | "w" | "se";
@@ -175,6 +176,12 @@ export default function PlanView() {
   const onDrop = (e: React.DragEvent) => {
     e.preventDefault();
     const p = toWorld(e.clientX, e.clientY);
+    const findId = e.dataTransfer.getData("application/x-find");
+    if (findId) {
+      const f = useStore.getState().finds.find((q) => q.id === findId);
+      useStore.getState().placeFind(findId, f?.cutoutId ? "cutout" : "poster", p.x, p.y);
+      return;
+    }
     const defId = e.dataTransfer.getData("application/x-item");
     if (defId) {
       addItem(defId, p.x, p.y);
@@ -441,12 +448,27 @@ function ItemShape({
   onPointerDown: (e: React.PointerEvent) => void;
 }) {
   const def = furnitureById(it.defId);
+  const img = useImageUrl(it.imageId);
   const parts = Object.values(it.parts);
   const main = parts[0]?.color ?? "#cccccc";
   const accent = parts[1]?.color ?? main;
   const stroke = selected ? "#e0703a" : "#3d3630";
   const round = ["coffeeround", "ruground", "pouf", "plant", "fan", "pendant", "tablelamp", "floorlamp"].includes(it.defId);
   const fs = Math.min(0.16, Math.max(0.08, Math.min(it.w, it.d) * 0.16));
+  if (it.imageId) {
+    const stroke2 = selected ? "#e0703a" : "#3d3630";
+    const flat = it.defId === "photorug";
+    const dd = flat ? it.d : it.defId === "cutout" ? Math.max(it.d, 0.3) : Math.max(it.d, 0.06);
+    return (
+      <g transform={`translate(${it.x} ${it.y}) rotate(${it.rot})`} onPointerDown={onPointerDown} className="cursor-move">
+        <rect x={-it.w / 2} y={-dd / 2} width={it.w} height={dd} fill="#ffffff" fillOpacity={flat ? 0 : 0.85} stroke={stroke2} strokeWidth={(selected ? 2.2 : 1) * px} strokeDasharray={it.defId === "cutout" ? `${4 * px} ${2 * px}` : undefined} />
+        {img && (flat || it.defId === "cutout") && (
+          <image href={img} x={-it.w / 2} y={-dd / 2} width={it.w} height={dd} preserveAspectRatio={flat ? "none" : "xMidYMid meet"} pointerEvents="none" />
+        )}
+        {img && !flat && it.defId !== "cutout" && <rect x={-it.w / 2} y={-dd / 2} width={it.w} height={dd} fill="#e09f3e" pointerEvents="none" />}
+      </g>
+    );
+  }
   return (
     <g transform={`translate(${it.x} ${it.y}) rotate(${it.rot})`} onPointerDown={onPointerDown} className="cursor-move">
       {round ? (

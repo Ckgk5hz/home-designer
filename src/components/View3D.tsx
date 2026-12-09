@@ -11,6 +11,7 @@ import { useStore } from "@/lib/store";
 import { useFloorTexture, useWallTexture, worldBox, worldPlane } from "@/lib/useFinishTexture";
 import type { Item, Opening, Room, WallSide } from "@/lib/types";
 import { ItemModel } from "./Models";
+import { useImageTexture } from "@/lib/useImageTexture";
 
 const SIDES: WallSide[] = ["n", "s", "e", "w"];
 const INWARD: Record<WallSide, number> = { n: 1, s: -1, w: 1, e: -1 };
@@ -51,7 +52,10 @@ function useWallGeometries(room: Room, rooms: Room[], height: number, unit: numb
 }
 
 function Walls({ room, rooms, mode, highlight }: { room: Room; rooms: Room[]; mode: WallMode; highlight: boolean }) {
-  const { map, unit } = useWallTexture(room.wall);
+  const painted = useWallTexture(room.wall);
+  const wallpaper = useImageTexture(room.wall.pattern === "image" ? room.wall.imageId : undefined, true);
+  const map = wallpaper ?? painted.map;
+  const unit = wallpaper ? 0.6 * room.wall.scale : painted.unit;
   const full = useWallGeometries(room, rooms, WALL_HEIGHT, unit);
   const cut = useWallGeometries(room, rooms, CUT_HEIGHT, unit);
   const fullRefs = useRef<Partial<Record<WallSide, THREE.Group | null>>>({});
@@ -76,6 +80,7 @@ function Walls({ room, rooms, mode, highlight }: { room: Room; rooms: Room[]; mo
 
   const material = (
     <meshStandardMaterial
+      key={map.uuid}
       map={map}
       roughness={room.wall.pattern === "panelling" ? 0.6 : 0.92}
       emissive={highlight ? "#e0703a" : "#000000"}

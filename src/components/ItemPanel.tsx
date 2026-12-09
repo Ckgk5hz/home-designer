@@ -5,6 +5,62 @@ import { MAT_LABEL, MAT_SWATCHES, furnitureById, materialChoices } from "@/lib/f
 import { useStore } from "@/lib/store";
 import { fromDisplay, toDisplay } from "@/lib/units";
 import type { Item } from "@/lib/types";
+import { useImageUrl } from "@/lib/imageStore";
+import FindPicker from "./FindPicker";
+
+function PictureSection({ item }: { item: Item }) {
+  const url = useImageUrl(item.imageId);
+  const update = useStore((s) => s.updateItem);
+  const finds = useStore((s) => s.finds);
+  const label = item.defId === "cutout" ? "Furniture cutout" : item.defId === "poster" ? "Framed poster" : item.defId === "decal" ? "Wall decal" : "Rug from photo";
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex h-40 items-center justify-center overflow-hidden rounded-xl" style={{ background: "repeating-conic-gradient(#ece8e1 0% 25%, #ffffff 0% 50%) 50% / 14px 14px" }}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {url && <img src={url} alt={item.name} className="max-h-full max-w-full object-contain" />}
+      </div>
+      <p className="text-xs text-stone-500">{label}</p>
+      {item.sourceUrl && (
+        <a href={item.sourceUrl} target="_blank" rel="noreferrer" className="truncate text-xs text-orange-600 hover:underline">
+          {item.sourceUrl.replace(/^https?:\/\/(www\.)?/, "").slice(0, 60)}
+        </a>
+      )}
+      <label className="flex flex-col gap-1 text-xs text-stone-500">
+        Price
+        <input
+          type="number"
+          value={item.price ?? ""}
+          placeholder="Add a price for the shopping list"
+          onChange={(e) => update(item.id, { price: e.target.value ? parseFloat(e.target.value) : undefined })}
+          className="rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-sm text-stone-800 outline-none focus:border-orange-400"
+        />
+      </label>
+      {item.defId === "cutout" && (
+        <label className="flex items-center gap-2 text-sm text-stone-700">
+          <input type="checkbox" checked={!!item.billboard} onChange={(e) => update(item.id, { billboard: e.target.checked })} className="accent-orange-500" />
+          Always face the camera in 3D
+        </label>
+      )}
+      {item.defId === "poster" && item.parts.frame && (
+        <div className="flex flex-wrap gap-1.5">
+          <span className="w-full text-xs text-stone-500">Frame</span>
+          {["#3b2a20", "#c49a6c", "#ffffff", "#111111", "#b8913a"].map((c) => (
+            <button
+              key={c}
+              aria-label={c}
+              onClick={() => update(item.id, { parts: { ...item.parts, frame: { kind: c === "#b8913a" ? "brass" : c === "#ffffff" || c === "#111111" ? "lacquer" : "wood", color: c } } })}
+              className={`h-7 w-7 rounded-full border shadow-sm ${item.parts.frame.color === c ? "ring-2 ring-orange-400 ring-offset-2" : "border-black/10"}`}
+              style={{ background: c }}
+            />
+          ))}
+        </div>
+      )}
+      {finds.length > 0 && item.defId !== "photorug" && (
+        <p className="text-[11px] text-stone-400">Tip: the same find can also be placed as a poster, decal or rug from My finds.</p>
+      )}
+    </div>
+  );
+}
 
 function Num({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
   const unit = useStore((s) => s.unit);
@@ -64,7 +120,9 @@ export default function ItemPanel({ item }: { item: Item }) {
         ))}
       </div>
 
-      {tab === "style" ? (
+      {tab === "style" && item.imageId ? (
+        <PictureSection item={item} />
+      ) : tab === "style" ? (
         <div className="flex flex-col gap-2">
           {Object.entries(item.parts).map(([name, mat]) => {
             const open = openPart === name;
@@ -104,6 +162,30 @@ export default function ItemPanel({ item }: { item: Item }) {
                         <input type="color" value={mat.color} onChange={(e) => setPart(item.id, name, { color: e.target.value })} className="absolute inset-0 cursor-pointer opacity-0" />
                       </label>
                     </div>
+                    {["fabric", "velvet", "leather"].includes(mat.kind) && (
+                      <>
+                        <FindPicker
+                          label="Print from My finds"
+                          value={mat.imageId}
+                          onPick={(imageId) => setPart(item.id, name, { imageId })}
+                          onClear={() => setPart(item.id, name, { imageId: undefined })}
+                        />
+                        {mat.imageId && (
+                          <label className="flex items-center gap-2 text-xs text-stone-500">
+                            Print size
+                            <input
+                              type="range"
+                              min={0.15}
+                              max={2}
+                              step={0.05}
+                              value={mat.imageScale ?? 0.5}
+                              onChange={(e) => setPart(item.id, name, { imageScale: parseFloat(e.target.value) })}
+                              className="flex-1 accent-orange-500"
+                            />
+                          </label>
+                        )}
+                      </>
+                    )}
                   </div>
                 )}
               </div>
@@ -113,9 +195,9 @@ export default function ItemPanel({ item }: { item: Item }) {
       ) : (
         <div className="flex flex-col gap-4">
           <div className="grid grid-cols-3 gap-2">
-            <Num label="Width" value={item.w} onChange={(w) => update(item.id, { w })} />
-            <Num label="Depth" value={item.d} onChange={(d) => update(item.id, { d })} />
-            <Num label="Height" value={item.h} onChange={(h) => update(item.id, { h })} />
+            <Num label="Width" value={item.w} onChange={(w) => update(item.id, item.imageId ? (item.defId === "photorug" ? { w, d: (item.d * w) / item.w } : { w, h: (item.h * w) / item.w }) : { w })} />
+            <Num label="Depth" value={item.d} onChange={(d) => update(item.id, item.defId === "photorug" ? { d, w: (item.w * d) / item.d } : { d })} />
+            <Num label="Height" value={item.h} onChange={(h) => update(item.id, item.imageId && item.defId !== "photorug" ? { h, w: (item.w * h) / item.h } : { h })} />
           </div>
           {def && def.mount !== "floor" && <Num label="Height above floor" value={item.elevation} onChange={(elevation) => update(item.id, { elevation })} />}
           <div className="flex flex-col gap-2">
@@ -137,7 +219,7 @@ export default function ItemPanel({ item }: { item: Item }) {
               ))}
             </div>
           </div>
-          {def && (
+          {def && !item.imageId && (
             <button
               onClick={() => update(item.id, { w: def.w, d: def.d, h: def.h })}
               className="self-start text-xs text-orange-600 hover:underline"

@@ -17,6 +17,8 @@ export interface FurnitureDef {
   elevation?: number;
   parts: Record<string, PartMaterial>;
   price?: number;
+  /** Not listed in the catalogue: used for imported pictures. */
+  hidden?: boolean;
 }
 
 const m = (kind: MatKind, color: string): PartMaterial => ({ kind, color });
@@ -76,7 +78,14 @@ export const FURNITURE: FurnitureDef[] = [
   { id: "art", name: "Wall art", category: "Decor", icon: "🖼️", w: 0.9, d: 0.04, h: 0.6, mount: "wall", elevation: 1.3, parts: { frame: m("wood", "#3b2a20"), canvas: m("lacquer", "#e09f3e") } },
   { id: "shelf", name: "Wall shelf", category: "Decor", icon: "➖", w: 1.0, d: 0.22, h: 0.04, mount: "wall", elevation: 1.5, parts: { board: m("wood", "#c49a6c") } },
   { id: "curtains", name: "Curtains", category: "Decor", icon: "🪟", w: 1.8, d: 0.12, h: 2.4, mount: "wall", elevation: 0.05, parts: { fabric: m("fabric", "#e9dfcf"), rod: m("brass", "#b8913a") } },
+  // Imported pictures
+  { id: "cutout", name: "Cutout", category: "Decor", icon: "✂️", w: 0.8, d: 0.06, h: 0.8, mount: "floor", hidden: true, parts: {} },
+  { id: "poster", name: "Poster", category: "Decor", icon: "🖼️", w: 0.6, d: 0.03, h: 0.8, mount: "wall", elevation: 1.2, hidden: true, parts: { frame: m("wood", "#3b2a20") } },
+  { id: "decal", name: "Wall decal", category: "Decor", icon: "🌸", w: 1.2, d: 0.006, h: 1.0, mount: "wall", elevation: 0.9, hidden: true, parts: {} },
+  { id: "photorug", name: "Rug from photo", category: "Decor", icon: "🟫", w: 2.0, d: 1.4, h: 0.01, mount: "floor", hidden: true, parts: {} },
 ];
+
+export const CATALOG = FURNITURE.filter((f) => !f.hidden);
 
 export const CATEGORIES: Category[] = ["Living", "Indian", "Bedroom", "Dining", "Kitchen", "Bath", "Lighting", "Decor"];
 

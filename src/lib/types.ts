@@ -46,7 +46,7 @@ export type Selection =
   | { kind: "item"; itemId: string }
   | null;
 
-export type WallPattern = "paint" | "stripes" | "damask" | "blockprint" | "trellis" | "brick" | "panelling";
+export type WallPattern = "paint" | "stripes" | "damask" | "blockprint" | "trellis" | "brick" | "panelling" | "image";
 
 export interface WallFinish {
   pattern: WallPattern;
@@ -56,6 +56,8 @@ export interface WallFinish {
   accent: string;
   /** Pattern scale multiplier, 0.5 to 2. */
   scale: number;
+  /** For the "image" pattern: a saved find used as wallpaper. */
+  imageId?: string;
 }
 
 export type FloorMaterial = "wood" | "tile" | "marble" | "terrazzo" | "concrete" | "carpet";
@@ -77,6 +79,10 @@ export type MatKind = "fabric" | "velvet" | "leather" | "wood" | "metal" | "bras
 export interface PartMaterial {
   kind: MatKind;
   color: string;
+  /** A saved find used as a repeating print on this part (bedsheets, cushions, upholstery). */
+  imageId?: string;
+  /** Print repeat size in metres. */
+  imageScale?: number;
 }
 
 export type Mount = "floor" | "wall" | "ceiling";
@@ -96,4 +102,27 @@ export interface Item {
   d: number;
   h: number;
   parts: Record<string, PartMaterial>;
+  /** For imported items: the picture shown, its source link and price. */
+  imageId?: string;
+  sourceUrl?: string;
+  price?: number;
+  /** Cutouts can turn to face the camera so they never look flat. */
+  billboard?: boolean;
+}
+
+export type PlaceAs = "cutout" | "poster" | "decal" | "rug";
+
+/** Something saved from Pinterest, a store or a photo, waiting to be placed. */
+export interface Find {
+  id: string;
+  title: string;
+  sourceUrl?: string;
+  site?: string;
+  price?: number;
+  /** The image as imported, and the version with its background removed. */
+  originalId: string;
+  cutoutId?: string;
+  /** Width over height of the image currently in use. */
+  aspect: number;
+  createdAt: number;
 }

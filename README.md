@@ -31,6 +31,14 @@ A web app for designing a home together: drag in rooms, style them, bring in rea
 - Per-part colours and materials (fabric, velvet, leather, wood, lacquer, metal, brass, marble, cane, ceramic)
 - Furniture moves with its room; the sample 2BHK comes furnished
 
+## Milestone 4: import your finds
+
+- My finds tab: drop or browse photos and screenshots, paste images with Ctrl/⌘+V, or paste a Pinterest, Amazon or shop link (title, price and main picture are read from the page)
+- Quick cutout removes plain backgrounds instantly in the browser; AI cutout runs BiRefNet-lite (MIT) in the browser through transformers.js for busy photos
+- Place a find as a standing furniture cutout (optionally always facing the camera), a framed poster, a frameless wall decal, or a rug
+- Use any find as a print on fabric parts (bedsheets, throws, cushions, sofas) or as wallpaper, with adjustable repeat size
+- Images are kept in the browser's IndexedDB; link reading goes through server routes that block private network addresses
+
 ## Run it
 
 ```bash
