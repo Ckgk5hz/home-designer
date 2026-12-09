@@ -5,6 +5,9 @@ import { useEffect, useState } from "react";
 import { useStore, type LightsMode } from "@/lib/store";
 import { formatHour } from "@/lib/daylight";
 import Palette from "./Palette";
+import { PeopleSwitcher } from "./Together";
+import ShoppingList from "./ShoppingList";
+import { ShareDialog, SharedLinkBanner } from "./ShareDialog";
 import Inspector from "./Inspector";
 import PlanView from "./PlanView";
 
@@ -107,6 +110,7 @@ export default function Editor() {
   const loadSample = useStore((s) => s.loadSample);
   const clearAll = useStore((s) => s.clearAll);
   const [hydrated, setHydrated] = useState(false);
+  const [panel, setPanel] = useState<"shop" | "share" | null>(null);
 
   useEffect(() => setHydrated(true), []);
 
@@ -149,6 +153,7 @@ export default function Editor() {
 
   return (
     <div className="flex h-screen flex-col">
+      <SharedLinkBanner />
       <header className="flex items-center gap-4 border-b border-stone-200 bg-white px-4 py-2.5">
         <div className="flex items-center gap-2">
           <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-orange-500 text-white">⌂</span>
@@ -162,7 +167,14 @@ export default function Editor() {
           </label>
         )}
         {view !== "2d" && <TimeOfDay />}
-        <div className="ml-auto flex items-center gap-3">
+        <div className="ml-auto flex items-center gap-2">
+          <PeopleSwitcher />
+          <button onClick={() => setPanel("shop")} className="rounded-lg px-3 py-1.5 text-sm text-stone-700 hover:bg-stone-100">
+            🛒 Shopping list
+          </button>
+          <button onClick={() => setPanel("share")} className="rounded-lg bg-stone-900 px-3 py-1.5 text-sm font-medium text-white hover:bg-stone-700">
+            Share
+          </button>
           <Toggle value={unit} options={[["ft", "ft"], ["m", "m"]]} onChange={setUnit} />
           <button onClick={loadSample} className="rounded-lg px-3 py-1.5 text-sm text-stone-600 hover:bg-stone-100">
             Sample 2BHK
@@ -180,6 +192,8 @@ export default function Editor() {
         </main>
         <Inspector />
       </div>
+      {panel === "shop" && <ShoppingList onClose={() => setPanel(null)} />}
+      {panel === "share" && <ShareDialog onClose={() => setPanel(null)} />}
     </div>
   );
 }

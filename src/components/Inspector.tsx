@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useStore } from "@/lib/store";
 import StylePanel from "./StylePanel";
 import ItemPanel from "./ItemPanel";
+import { TogetherSection } from "./Together";
 import { formatArea, fromDisplay, toDisplay } from "@/lib/units";
 import type { Opening, OpeningKind, Room, WallSide } from "@/lib/types";
 
@@ -106,6 +107,7 @@ function RoomPanel({ room }: { room: Room }) {
         onChange={(e) => update(room.id, { name: e.target.value })}
         className="rounded-lg border border-transparent bg-transparent px-1 text-lg font-semibold text-stone-800 outline-none hover:border-stone-200 focus:border-orange-400"
       />
+      <TogetherSection targetId={room.id} />
       <div className="grid grid-cols-2 gap-1 rounded-lg bg-stone-100 p-1">
         {(["style", "layout"] as const).map((t) => (
           <button

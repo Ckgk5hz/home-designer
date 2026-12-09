@@ -5,7 +5,7 @@ import { persist } from "zustand/middleware";
 import { MIN_ROOM, OPENING_DEFAULTS, presetFor } from "./catalog";
 import { clampOpening, wallLength } from "./geometry";
 import { DEFAULT_FINISHES } from "./finishes";
-import type { Find, Item, Opening, PlaceAs, OpeningKind, PartMaterial, Room, RoomType, Selection, Unit, WallSide } from "./types";
+import type { Comment, Find, Item, Person, Vote, Opening, PlaceAs, OpeningKind, PartMaterial, Room, RoomType, Selection, Unit, WallSide } from "./types";
 import { furnitureById } from "./furniture";
 import { newItemFromDef, placeItem } from "./placement";
 
@@ -31,6 +31,24 @@ interface State {
   lights: LightsMode;
   setHour: (h: number) => void;
   setLights: (l: LightsMode) => void;
+  /** Everyone designing together, and which of them is using this screen. */
+  people: Person[];
+  me: string;
+  /** Votes by target id (item, room or find), then by person. */
+  votes: Record<string, Record<string, Vote>>;
+  comments: Comment[];
+  /** Items already bought. */
+  bought: Record<string, boolean>;
+  setMe: (id: string) => void;
+  updatePerson: (id: string, patch: Partial<Person>) => void;
+  addPerson: () => void;
+  removePerson: (id: string) => void;
+  vote: (targetId: string, v: Vote) => void;
+  addComment: (targetId: string, text: string) => void;
+  deleteComment: (id: string) => void;
+  setBought: (itemId: string, b: boolean) => void;
+  /** Replace the whole design, for opening a shared link or project file. */
+  loadProject: (p: ProjectData, asPerson?: string) => void;
   addRoom: (type: RoomType, x: number, y: number) => string;
   updateRoom: (id: string, patch: Partial<Room>) => void;
   resizeRoom: (id: string, rect: { x: number; y: number; w: number; d: number }) => void;
@@ -52,6 +70,24 @@ interface State {
   setCutaway: (c: boolean) => void;
   loadSample: () => void;
   clearAll: () => void;
+}
+
+export const PERSON_COLORS = ["#e0703a", "#3a7be0", "#2f9e6e", "#a24bd6", "#d6a12b", "#d64b7f"];
+
+export const DEFAULT_PEOPLE: Person[] = [
+  { id: "p1", name: "Me", color: PERSON_COLORS[0] },
+  { id: "p2", name: "Partner", color: PERSON_COLORS[1] },
+];
+
+/** Everything that makes up a design, as shared between people. */
+export interface ProjectData {
+  rooms: Room[];
+  items: Item[];
+  finds: Find[];
+  people: Person[];
+  votes: Record<string, Record<string, Vote>>;
+  comments: Comment[];
+  bought: Record<string, boolean>;
 }
 
 function makeRoom(type: RoomType, x: number, y: number, name?: string, w?: number, d?: number): Room {
@@ -187,6 +223,54 @@ export const useStore = create<State>()(
       lights: "auto",
       setHour: (hour) => set({ hour }),
       setLights: (lights) => set({ lights }),
+      people: DEFAULT_PEOPLE,
+      me: DEFAULT_PEOPLE[0].id,
+      votes: {},
+      comments: [],
+      bought: {},
+      setMe: (me) => set({ me }),
+      updatePerson: (id, patch) => set({ people: get().people.map((p) => (p.id === id ? { ...p, ...patch } : p)) }),
+      addPerson: () => {
+        const people = get().people;
+        const p: Person = { id: uid(), name: `Person ${people.length + 1}`, color: PERSON_COLORS[people.length % PERSON_COLORS.length] };
+        set({ people: [...people, p] });
+      },
+      removePerson: (id) => {
+        const people = get().people.filter((p) => p.id !== id);
+        if (!people.length) return;
+        set({ people, me: get().me === id ? people[0].id : get().me });
+      },
+      vote: (targetId, v) => {
+        const me = get().me;
+        const cur = { ...(get().votes[targetId] ?? {}) };
+        if (cur[me] === v) delete cur[me];
+        else cur[me] = v;
+        set({ votes: { ...get().votes, [targetId]: cur } });
+      },
+      addComment: (targetId, text) => {
+        const t = text.trim();
+        if (!t) return;
+        set({ comments: [...get().comments, { id: uid(), targetId, authorId: get().me, text: t.slice(0, 1000), at: Date.now() }] });
+      },
+      deleteComment: (id) => set({ comments: get().comments.filter((c) => c.id !== id) }),
+      setBought: (itemId, b) => {
+        const bought = { ...get().bought };
+        if (b) bought[itemId] = true;
+        else delete bought[itemId];
+        set({ bought });
+      },
+      loadProject: (p, asPerson) =>
+        set({
+          rooms: p.rooms,
+          items: p.items,
+          finds: p.finds,
+          people: p.people.length ? p.people : DEFAULT_PEOPLE,
+          me: asPerson && p.people.some((q) => q.id === asPerson) ? asPerson : p.people.some((q) => q.id === get().me) ? get().me : (p.people[0]?.id ?? DEFAULT_PEOPLE[0].id),
+          votes: p.votes,
+          comments: p.comments,
+          bought: p.bought,
+          selection: null,
+        }),
       addRoom: (type, x, y) => {
         const room = makeRoom(type, x, y);
         set({ rooms: [...get().rooms, room], selection: { kind: "room", roomId: room.id } });
@@ -340,7 +424,7 @@ export const useStore = create<State>()(
         }
         return state as State;
       },
-      partialize: (s) => ({ rooms: s.rooms, items: s.items, finds: s.finds, unit: s.unit, view: s.view, cutaway: s.cutaway, hour: s.hour, lights: s.lights }),
+      partialize: (s) => ({ rooms: s.rooms, items: s.items, finds: s.finds, unit: s.unit, view: s.view, cutaway: s.cutaway, hour: s.hour, lights: s.lights, people: s.people, me: s.me, votes: s.votes, comments: s.comments, bought: s.bought }),
     },
   ),
 );

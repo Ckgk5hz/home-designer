@@ -1,5 +1,6 @@
 "use client";
 
+import { VoteBar } from "./Together";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { aiRemove, imageSize, quickRemove } from "@/lib/bgremove";
 import { deleteImage, newImageId, putImage, useImageUrl } from "@/lib/imageStore";
@@ -141,6 +142,9 @@ function FindCard({ f }: { f: Find }) {
           {f.price ? ` · ${f.price.toLocaleString()}` : ""}
         </p>
       )}
+      <div className="px-0.5">
+        <VoteBar targetId={f.id} compact />
+      </div>
       <div className="flex gap-1">
         {f.cutoutId ? (
           <button onClick={undoCut} className="flex-1 rounded-lg bg-stone-100 px-2 py-1 text-[11px] text-stone-600 hover:bg-stone-200">

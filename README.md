@@ -45,6 +45,13 @@ A web app for designing a home together: drag in rooms, style them, bring in rea
 - Lamps, pendants and lanterns light up after dark, along with a warm ceiling light in each room; switch lights Auto, On or Off
 - Walk mode: step inside at eye height with ceilings on. Drag to look, WASD or arrow keys to move, Shift to hurry, double-click the floor to stroll there; walls and furniture block you, doorways don't. Esc returns to 3D
 
+## Milestone 6: together
+
+- Name everyone designing (you, your partner, family) and switch who's at the screen from the faces in the header
+- Love or veto any room, piece of furniture or find; notes on each, with who said what. The plan marks loved (♥, ♥♥ when everyone agrees), vetoed (red outline) and noted pieces
+- Shopping list grouped by room: real prices from saved links or ballpark estimates you can overwrite, store search links, bought checkboxes, totals, what everyone agrees on, vetoed pieces kept aside, CSV export
+- Share: a link that carries the whole design, votes and notes inside its #fragment (nothing is uploaded), or a project file that also carries your pictures. Opening a link asks who you are
+
 ## Run it
 
 ```bash
