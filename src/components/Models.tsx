@@ -3,6 +3,7 @@
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
+import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { partMaterial } from "@/lib/materials";
 import { useImageTexture } from "@/lib/useImageTexture";
 import { useLit } from "@/lib/useLit";
@@ -18,10 +19,29 @@ export function M({ p, tint = 0, glow: glowProp = false }: { p: PartMaterial; ti
 
 type V3 = [number, number, number];
 
+const SOFT = new Set(["fabric", "velvet", "leather"]);
+const boxCache = new Map<string, THREE.BufferGeometry>();
+
+/**
+ * Boxes with rounded edges, shared between every mesh of the same size. Upholstery gets a soft,
+ * pillowy radius; hard materials a small bevel that catches the light the way real edges do.
+ */
+function roundedBox(s: V3, kind: string) {
+  const min = Math.min(...s);
+  const r = SOFT.has(kind) ? Math.min(0.06, min * 0.42) : Math.min(0.008, min * 0.3);
+  const key = `${s.map((v) => v.toFixed(3)).join(",")}|${r.toFixed(4)}`;
+  let g = boxCache.get(key);
+  if (!g) {
+    g = r < 0.002 ? new THREE.BoxGeometry(...s) : new RoundedBoxGeometry(s[0], s[1], s[2], SOFT.has(kind) ? 4 : 2, r);
+    boxCache.set(key, g);
+  }
+  return g;
+}
+
 function B({ p, s, m, tint, rot }: { p: V3; s: V3; m: PartMaterial; tint?: number; rot?: V3 }) {
+  const geom = useMemo(() => roundedBox(s, m.kind), [s, m.kind]);
   return (
-    <mesh position={p} rotation={rot} castShadow receiveShadow>
-      <boxGeometry args={s} />
+    <mesh position={p} rotation={rot} geometry={geom} castShadow receiveShadow>
       <M p={m} tint={tint} />
     </mesh>
   );
