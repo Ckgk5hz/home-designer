@@ -1,6 +1,7 @@
 "use client";
 
 import dynamic from "next/dynamic";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useStore, type LightsMode, type Quality } from "@/lib/store";
 import { formatHour } from "@/lib/time";
@@ -129,6 +130,9 @@ function MoreMenu() {
         <button onClick={run(loadSample)} className="rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-stone-100">
           Sample 2BHK
         </button>
+        <Link href="/showroom" className="rounded-lg px-3 py-2 text-left text-sm text-stone-700 hover:bg-stone-100">
+          Showroom (3D catalogue)
+        </Link>
         <button onClick={run(clearAll)} className="rounded-lg px-3 py-2 text-left text-sm text-red-600 hover:bg-red-50">
           Clear
         </button>
