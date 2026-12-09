@@ -60,6 +60,12 @@ A web app for designing a home together: drag in rooms, style them, bring in rea
 - Contact-hardening soft shadows (PCSS), ambient occlusion (N8AO), bloom on lamps, Khronos PBR Neutral tone mapping so paint swatches stay true, SMAA and a light vignette
 - Fast, Balanced and Best quality levels in the floating scene bar
 
+## Realistic models
+
+- Every furniture box has rounded edges from a shared geometry cache: soft, pillowy radii on fabric, velvet and leather; a small bevel on wood, stone and metal that catches the light
+- Windows have frames, glazing bars, a transom, inside sills, outside drip ledges and thin reflective glass; doors have casings on both faces, lined jambs, a panelled leaf and brass lever handles; open entries get casings
+- Painted skirting boards run along every wall; the home sits on a stone plinth in a lawn
+
 ## Run it
 
 ```bash

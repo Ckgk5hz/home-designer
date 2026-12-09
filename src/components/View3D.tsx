@@ -119,39 +119,203 @@ function Walls({ room, rooms, mode, highlight }: { room: Room; rooms: Room[]; mo
   );
 }
 
+const FRAME = "#f1ede6";
+const frameMat = new THREE.MeshPhysicalMaterial({ color: FRAME, roughness: 0.35, clearcoat: 0.6, clearcoatRoughness: 0.2 });
+const glassMat = new THREE.MeshPhysicalMaterial({
+  color: "#dbeef7",
+  transparent: true,
+  opacity: 0.16,
+  roughness: 0.02,
+  ior: 1.5,
+  specularIntensity: 1,
+  depthWrite: false,
+});
+const leafMat = new THREE.MeshPhysicalMaterial({ color: "#8a5a3b", roughness: 0.5, clearcoat: 0.3, clearcoatRoughness: 0.4 });
+const leafPanelMat = new THREE.MeshPhysicalMaterial({ color: "#7a4e33", roughness: 0.55, clearcoat: 0.3, clearcoatRoughness: 0.4 });
+const brassMat = new THREE.MeshStandardMaterial({ color: "#c9a24a", metalness: 1, roughness: 0.25 });
+
+function Bx({ p, s, m, cast = true }: { p: [number, number, number]; s: [number, number, number]; m: THREE.Material; cast?: boolean }) {
+  return (
+    <mesh position={p} castShadow={cast} receiveShadow material={m}>
+      <boxGeometry args={s} />
+    </mesh>
+  );
+}
+
+/** Door and window joinery: frames, glazing bars, sills, casings, a panelled leaf with a handle. */
 function OpeningMesh({ room, o, low }: { room: Room; o: Opening; low: boolean }) {
-  const a = wallStart(room, o.wall) + o.offset;
+  const T = WALL_THICKNESS;
   const horizontal = o.wall === "n" || o.wall === "s";
-  const t = WALL_THICKNESS / 2;
+  const [ux, uz] = horizontal ? [1, 0] : [0, 1];
+  const [nx, nz] = horizontal ? [0, INWARD[o.wall]] : [INWARD[o.wall], 0];
+  // Local frame: x along the wall, z pointing into the room, origin at the opening's centre in the wall.
+  const theta = Math.atan2(nx, nz);
+  const lx: [number, number] = [Math.cos(theta), -Math.sin(theta)];
+  const sign = lx[0] * ux + lx[1] * uz >= 0 ? 1 : -1;
+  const mid = wallStart(room, o.wall) + o.offset + o.width / 2;
+  const [cx, cz] = wp(room, o.wall, mid, T / 2);
+  const W = o.width;
   const maxH = low ? CUT_HEIGHT : WALL_HEIGHT;
+  const f = 0.05;
+
   if (o.kind === "window") {
-    const top = Math.min(o.sill + o.height, maxH);
-    if (top <= o.sill) return null;
-    const [cx, cz] = wp(room, o.wall, a + o.width / 2, t);
+    const y0 = o.sill;
+    const y1 = Math.min(o.sill + o.height, maxH);
+    if (y1 <= y0) return null;
+    const H = y1 - y0;
+    const cut = y1 < o.sill + o.height;
+    const panes = W > 1.4 ? 3 : W > 0.7 ? 2 : 1;
     return (
-      <mesh position={[cx, (o.sill + top) / 2, cz]}>
-        <boxGeometry args={horizontal ? [o.width, top - o.sill, 0.02] : [0.02, top - o.sill, o.width]} />
-        <meshPhysicalMaterial color="#bfe3f7" transparent opacity={0.35} roughness={0.05} />
-      </mesh>
+      <group position={[cx, 0, cz]} rotation={[0, theta, 0]}>
+        {/* Frame */}
+        <Bx p={[-W / 2 + f / 2, y0 + H / 2, 0]} s={[f, H, T * 0.6]} m={frameMat} />
+        <Bx p={[W / 2 - f / 2, y0 + H / 2, 0]} s={[f, H, T * 0.6]} m={frameMat} />
+        <Bx p={[0, y0 + f / 2, 0]} s={[W, f, T * 0.6]} m={frameMat} />
+        {!cut && <Bx p={[0, y1 - f / 2, 0]} s={[W, f, T * 0.6]} m={frameMat} />}
+        {Array.from({ length: panes - 1 }).map((_, i) => (
+          <Bx key={i} p={[-W / 2 + (W / panes) * (i + 1), y0 + H / 2, 0]} s={[0.035, H, T * 0.4]} m={frameMat} />
+        ))}
+        {!cut && H > 1 && <Bx p={[0, y1 - H * 0.28, 0]} s={[W, 0.03, T * 0.4]} m={frameMat} />}
+        {/* Glass */}
+        <mesh position={[0, y0 + H / 2, 0]} material={glassMat}>
+          <boxGeometry args={[W - f, H - f, 0.01]} />
+        </mesh>
+        {/* Sill inside, and a drip ledge outside */}
+        <Bx p={[0, y0 - 0.015, T / 2 + 0.03]} s={[W + 0.12, 0.03, 0.08]} m={frameMat} />
+        <Bx p={[0, y0 - 0.02, -T / 2 - 0.02]} s={[W + 0.08, 0.04, 0.05]} m={frameMat} />
+      </group>
     );
   }
-  if (o.kind === "door") {
-    // Door leaf hinged at the near end, swung 70 degrees into the room.
-    const angle = (70 * Math.PI) / 180;
-    const [hx, hz] = wp(room, o.wall, a, t * 2);
-    const [ux, uz] = horizontal ? [1, 0] : [0, 1];
-    const [nx, nz] = horizontal ? [0, INWARD[o.wall]] : [INWARD[o.wall], 0];
-    const dx = Math.cos(angle) * ux + Math.sin(angle) * nx;
-    const dz = Math.cos(angle) * uz + Math.sin(angle) * nz;
-    const h = Math.min(o.height, maxH);
-    return (
-      <mesh position={[hx + (dx * o.width) / 2, h / 2, hz + (dz * o.width) / 2]} rotation={[0, -Math.atan2(dz, dx), 0]} castShadow>
-        <boxGeometry args={[o.width, h, 0.04]} />
-        <meshStandardMaterial color="#8a5a3b" roughness={0.6} />
-      </mesh>
-    );
+
+  const H = Math.min(o.height, maxH);
+  const cut = H < o.height;
+  const casing = 0.07;
+  const casings = (
+    <>
+      {[1, -1].map((face) => (
+        <group key={face} position={[0, 0, face * (T / 2 + 0.008)]}>
+          <Bx p={[-W / 2 - casing / 2, H / 2, 0]} s={[casing, H, 0.016]} m={frameMat} />
+          <Bx p={[W / 2 + casing / 2, H / 2, 0]} s={[casing, H, 0.016]} m={frameMat} />
+          {!cut && <Bx p={[0, H + casing / 2, 0]} s={[W + casing * 2, casing, 0.016]} m={frameMat} />}
+        </group>
+      ))}
+      {/* Jambs lining the opening */}
+      <Bx p={[-W / 2 + 0.01, H / 2, 0]} s={[0.02, H, T]} m={frameMat} cast={false} />
+      <Bx p={[W / 2 - 0.01, H / 2, 0]} s={[0.02, H, T]} m={frameMat} cast={false} />
+      {!cut && <Bx p={[0, H - 0.01, 0]} s={[W, 0.02, T]} m={frameMat} cast={false} />}
+    </>
+  );
+  if (o.kind !== "door") return <group position={[cx, 0, cz]} rotation={[0, theta, 0]}>{casings}</group>;
+
+  // Leaf hinged at the plan's near end, swung 70 degrees into the room.
+  const angle = (70 * Math.PI) / 180;
+  const lw = W - 0.04;
+  const lh = Math.min(o.height - 0.02, maxH);
+  const panelH = (lh - 0.3) / 2;
+  return (
+    <group position={[cx, 0, cz]} rotation={[0, theta, 0]}>
+      {casings}
+      <group scale={[sign, 1, 1]}>
+        <group position={[-W / 2 + 0.02, 0, T / 2 - 0.02]} rotation={[0, -angle, 0]}>
+          <Bx p={[lw / 2, lh / 2, 0]} s={[lw, lh, 0.04]} m={leafMat} />
+          {lh > 1.2 &&
+            [0, 1].map((i) => (
+              <group key={i}>
+                <Bx p={[lw / 2, 0.12 + panelH / 2 + i * (panelH + 0.08), 0.022]} s={[lw - 0.2, panelH, 0.006]} m={leafPanelMat} cast={false} />
+                <Bx p={[lw / 2, 0.12 + panelH / 2 + i * (panelH + 0.08), -0.022]} s={[lw - 0.2, panelH, 0.006]} m={leafPanelMat} cast={false} />
+              </group>
+            ))}
+          {lh > 1 &&
+            [1, -1].map((side) => (
+              <group key={side} position={[lw - 0.08, 1.0, side * 0.03]}>
+                <mesh material={brassMat} rotation={[Math.PI / 2, 0, 0]}>
+                  <cylinderGeometry args={[0.025, 0.025, 0.012, 20]} />
+                </mesh>
+                <mesh material={brassMat} position={[-0.055, 0, side * 0.03]} rotation={[0, 0, Math.PI / 2]}>
+                  <cylinderGeometry args={[0.009, 0.009, 0.12, 12]} />
+                </mesh>
+              </group>
+            ))}
+        </group>
+      </group>
+    </group>
+  );
+}
+
+let lawnTex: THREE.CanvasTexture | null = null;
+/** Short grass: speckled greens, tiled across the garden. */
+function lawnTexture() {
+  if (lawnTex) return lawnTex;
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const g = c.getContext("2d")!;
+  g.fillStyle = "#7d8c62";
+  g.fillRect(0, 0, 256, 256);
+  let seed = 3;
+  const r = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  for (let i = 0; i < 9000; i++) {
+    const l = 0.75 + r() * 0.5;
+    g.fillStyle = `rgb(${Math.round(112 * l)},${Math.round(128 * l)},${Math.round(88 * l)})`;
+    g.fillRect(r() * 256, r() * 256, 1 + r() * 1.5, 2 + r() * 3);
   }
-  return null;
+  lawnTex = new THREE.CanvasTexture(c);
+  lawnTex.colorSpace = THREE.SRGBColorSpace;
+  lawnTex.wrapS = lawnTex.wrapT = THREE.RepeatWrapping;
+  lawnTex.repeat.set(90, 90);
+  lawnTex.anisotropy = 8;
+  return lawnTex;
+}
+
+/** A lawn around the home and a pale stone plinth under it, so the flat sits somewhere. */
+function Grounds({ rooms, bounds }: { rooms: Room[]; bounds: Bounds }) {
+  const plinth = useMemo(() => {
+    if (!rooms.length) return null;
+    const x0 = Math.min(...rooms.map((r) => r.x)) - 0.6;
+    const z0 = Math.min(...rooms.map((r) => r.y)) - 0.6;
+    const x1 = Math.max(...rooms.map((r) => r.x + r.w)) + 0.6;
+    const z1 = Math.max(...rooms.map((r) => r.y + r.d)) + 0.6;
+    return { cx: (x0 + x1) / 2, cz: (z0 + z1) / 2, w: x1 - x0, d: z1 - z0 };
+  }, [rooms]);
+  return (
+    <>
+      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[bounds.cx, -0.06, bounds.cz]} receiveShadow>
+        <planeGeometry args={[240, 240]} />
+        <meshStandardMaterial map={lawnTexture()} roughness={1} />
+      </mesh>
+      {plinth && (
+        <mesh position={[plinth.cx, -0.03, plinth.cz]} receiveShadow>
+          <boxGeometry args={[plinth.w, 0.06, plinth.d]} />
+          <meshStandardMaterial color="#d9d2c5" roughness={0.9} />
+        </mesh>
+      )}
+    </>
+  );
+}
+
+/** Painted skirting boards along the bottom of every wall, inside the room. */
+function Skirting({ room, rooms }: { room: Room; rooms: Room[] }) {
+  const pieces = useMemo(() => {
+    const out: { pos: [number, number, number]; size: [number, number, number] }[] = [];
+    for (const side of SIDES) {
+      const start = wallStart(room, side);
+      for (const p of wallPieces(start, start + wallLength(room, side), wallGaps(room, side, rooms), WALL_HEIGHT)) {
+        if (p.y0 > 0.001 || p.b - p.a < 0.05) continue;
+        const [x, z] = wp(room, side, (p.a + p.b) / 2, WALL_THICKNESS + 0.006);
+        const len = p.b - p.a;
+        out.push({ pos: [x, 0.045, z], size: side === "n" || side === "s" ? [len, 0.09, 0.012] : [0.012, 0.09, len] });
+      }
+    }
+    return out;
+  }, [room, rooms]);
+  return (
+    <>
+      {pieces.map((p, i) => (
+        <mesh key={i} position={p.pos} material={frameMat} receiveShadow>
+          <boxGeometry args={p.size} />
+        </mesh>
+      ))}
+    </>
+  );
 }
 
 function Floor({ room, onSelect }: { room: Room; onSelect?: () => void }) {
@@ -378,10 +542,7 @@ export default function View3D() {
     >
       <SceneLighting bounds={bounds} indoors={walk} />
       <Lamps rooms={rooms} />
-      <mesh rotation={[-Math.PI / 2, 0, 0]} position={[bounds.cx, -0.01, bounds.cz]} receiveShadow>
-        <planeGeometry args={[200, 200]} />
-        <meshStandardMaterial color="#e4ddd2" />
-      </mesh>
+      <Grounds rooms={rooms} bounds={bounds} />
       {!walk && q.contactShadows && <ContactShadows position={[bounds.cx, 0, bounds.cz]} scale={bounds.size * 2} opacity={0.25} blur={2} />}
 
       {rooms.map((r) => {
@@ -394,6 +555,7 @@ export default function View3D() {
             {r.openings.map((o) => (
               <OpeningMesh key={o.id} room={r} o={o} low={mode === "cut"} />
             ))}
+            <Skirting room={r} rooms={rooms} />
             {walk && <Ceiling room={r} />}
           </group>
         );
