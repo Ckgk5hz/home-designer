@@ -3,99 +3,17 @@
 import { useFrame } from "@react-three/fiber";
 import { useMemo, useRef } from "react";
 import * as THREE from "three";
-import { floorTexture } from "@/lib/textures";
+import { partMaterial } from "@/lib/materials";
 import { useImageTexture } from "@/lib/useImageTexture";
 import { useLit } from "@/lib/useLit";
 import type { Item, PartMaterial } from "@/lib/types";
 
-const texCache = new Map<string, THREE.CanvasTexture>();
-
-function partTexture(p: PartMaterial): THREE.Texture | null {
-  let key: string;
-  let make: () => HTMLCanvasElement;
-  if (p.kind === "wood") {
-    key = `wood:${p.color}`;
-    make = () => floorTexture({ material: "wood", color: p.color, color2: p.color, grout: "#000", size: 0.06, layout: "grid" }).canvas;
-  } else if (p.kind === "marble") {
-    key = `marble:${p.color}`;
-    make = () => floorTexture({ material: "marble", color: p.color, color2: p.color, grout: p.color, size: 0.8, layout: "grid" }).canvas;
-  } else if (p.kind === "cane") {
-    key = `cane:${p.color}`;
-    make = () => floorTexture({ material: "tile", color: p.color, color2: shadeHex(p.color, -0.18), grout: shadeHex(p.color, -0.35), size: 0.05, layout: "checker" }).canvas;
-  } else return null;
-  let t = texCache.get(key);
-  if (!t) {
-    t = new THREE.CanvasTexture(make());
-    t.colorSpace = THREE.SRGBColorSpace;
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    texCache.set(key, t);
-  }
-  return t;
-}
-
-function shadeHex(hex: string, amt: number) {
-  const c = new THREE.Color(hex);
-  if (amt < 0) c.lerp(new THREE.Color("#000000"), -amt);
-  else c.lerp(new THREE.Color("#ffffff"), amt);
-  return `#${c.getHexString()}`;
-}
-
-/** A material for one part of a piece of furniture. `tint` lightens (+) or darkens (-) it. */
+/** The shared material for one part of a piece of furniture. `tint` lightens (+) or darkens (-) it. */
 export function M({ p, tint = 0, glow: glowProp = false }: { p: PartMaterial; tint?: number; glow?: boolean }) {
   const lit = useLit();
-  const glow = glowProp && lit;
   const print = useImageTexture(p.imageId, true);
-  const printMap = useMemo(() => {
-    if (!print) return null;
-    const t = print.clone();
-    const k = 1 / (p.imageScale ?? 0.5);
-    t.repeat.set(k, k);
-    t.needsUpdate = true;
-    return t;
-  }, [print, p.imageScale]);
-  const color = tint ? shadeHex(p.color, tint) : p.color;
-  const map = partTexture(p);
-  if (printMap)
-    return p.kind === "velvet" ? (
-      <meshPhysicalMaterial key={printMap.uuid} map={printMap} color={tint ? shadeHex("#ffffff", tint) : "#ffffff"} roughness={0.85} sheen={1} sheenRoughness={0.4} />
-    ) : (
-      <meshStandardMaterial key={printMap.uuid} map={printMap} color={tint ? shadeHex("#ffffff", tint) : "#ffffff"} roughness={p.kind === "leather" ? 0.45 : 0.95} />
-    );
-  switch (p.kind) {
-    case "velvet":
-      return <meshPhysicalMaterial color={color} roughness={0.85} sheen={1} sheenColor={shadeHex(p.color, 0.35)} sheenRoughness={0.4} />;
-    case "fabric":
-      return <meshStandardMaterial color={color} roughness={1} emissive={glow ? "#ffd27a" : "#000"} emissiveIntensity={glow ? 1.1 : 0} />;
-    case "leather":
-      return <meshStandardMaterial color={color} roughness={0.45} />;
-    case "wood":
-      return <meshStandardMaterial map={map} color={tint ? color : "#ffffff"} roughness={0.6} />;
-    case "marble":
-      return <meshStandardMaterial map={map} roughness={0.18} />;
-    case "cane":
-      return <meshStandardMaterial map={map} roughness={0.8} />;
-    case "metal":
-      return <meshStandardMaterial color={color} metalness={0.85} roughness={0.32} />;
-    case "brass":
-      return <meshStandardMaterial color={color} metalness={0.9} roughness={0.25} />;
-    case "glass":
-      return (
-        <meshPhysicalMaterial
-          color={color}
-          transparent
-          opacity={glow ? 0.9 : 0.3}
-          roughness={0.05}
-          emissive={glow ? color : "#000"}
-          emissiveIntensity={glow ? 1.6 : 0}
-        />
-      );
-    case "lacquer":
-      return <meshStandardMaterial color={color} roughness={0.28} />;
-    case "ceramic":
-      return <meshStandardMaterial color={color} roughness={0.15} />;
-    case "plant":
-      return <meshStandardMaterial color={color} roughness={0.8} />;
-  }
+  const mat = useMemo(() => partMaterial(p, tint, glowProp && lit, print), [p, tint, glowProp, lit, print]);
+  return <primitive object={mat} attach="material" />;
 }
 
 type V3 = [number, number, number];

@@ -12,9 +12,11 @@ import { useFloorTexture, useWallTexture, worldBox, worldPlane } from "@/lib/use
 import type { Item, Opening, Room, WallSide } from "@/lib/types";
 import { ItemModel } from "./Models";
 import { useImageTexture } from "@/lib/useImageTexture";
-import { daylight, LAMP_IDS } from "@/lib/daylight";
+import { LAMP_IDS } from "@/lib/daylight";
 import { useLit } from "@/lib/useLit";
 import WalkControls from "./WalkControls";
+import { PostEffects, SceneLighting, type Bounds } from "./Rendering";
+import { QUALITY } from "@/lib/quality";
 
 const SIDES: WallSide[] = ["n", "s", "e", "w"];
 const INWARD: Record<WallSide, number> = { n: 1, s: -1, w: 1, e: -1 };
@@ -85,7 +87,9 @@ function Walls({ room, rooms, mode, highlight }: { room: Room; rooms: Room[]; mo
     <meshStandardMaterial
       key={map.uuid}
       map={map}
-      roughness={room.wall.pattern === "panelling" ? 0.6 : 0.92}
+      bumpMap={room.wall.pattern === "brick" || room.wall.pattern === "panelling" ? map : null}
+      bumpScale={room.wall.pattern === "brick" ? 3 : 1.5}
+      roughness={room.wall.pattern === "panelling" ? 0.55 : room.wall.pattern === "brick" ? 0.95 : 0.88}
       emissive={highlight ? "#e0703a" : "#000000"}
       emissiveIntensity={highlight ? 0.08 : 0}
     />
@@ -153,6 +157,7 @@ function OpeningMesh({ room, o, low }: { room: Room; o: Opening; low: boolean })
 function Floor({ room, onSelect }: { room: Room; onSelect?: () => void }) {
   const { map, unit } = useFloorTexture(room.floor);
   const geom = useMemo(() => worldPlane(room.w, room.d, room.x, room.y, unit), [room.w, room.d, room.x, room.y, unit]);
+  const mat = room.floor.material;
   const rough = room.floor.material === "marble" ? 0.25 : room.floor.material === "tile" ? 0.45 : room.floor.material === "carpet" ? 1 : 0.7;
   return (
     <mesh
@@ -166,16 +171,22 @@ function Floor({ room, onSelect }: { room: Room; onSelect?: () => void }) {
         onSelect();
       }}
     >
-      <meshStandardMaterial map={map} roughness={rough} metalness={0} />
+      <meshPhysicalMaterial
+        key={map.uuid}
+        map={map}
+        roughness={rough}
+        metalness={0}
+        bumpMap={mat === "marble" || mat === "concrete" ? null : map}
+        bumpScale={mat === "carpet" ? 2.5 : mat === "tile" ? 1.5 : 0.8}
+        clearcoat={mat === "marble" ? 0.9 : mat === "tile" ? 0.5 : mat === "wood" ? 0.3 : mat === "terrazzo" ? 0.6 : 0}
+        clearcoatRoughness={mat === "wood" ? 0.3 : 0.08}
+        sheen={mat === "carpet" ? 0.6 : 0}
+        sheenRoughness={0.8}
+      />
     </mesh>
   );
 }
 
-interface Bounds {
-  cx: number;
-  cz: number;
-  size: number;
-}
 
 function overviewPose(b: Bounds) {
   return {
@@ -291,39 +302,6 @@ function SelectionBox({ it }: { it: Item }) {
   );
 }
 
-/** Sun, sky and ambient light for the chosen time of day. */
-function Sunlight({ bounds, indoors }: { bounds: Bounds; indoors: boolean }) {
-  const hour = useStore((s) => s.hour);
-  const d = useMemo(() => daylight(hour), [hour]);
-  const target = useMemo(() => new THREE.Object3D(), []);
-  const sunPos = d.sunDir.clone().multiplyScalar(30).add(new THREE.Vector3(bounds.cx, 0, bounds.cz));
-  const half = Math.max(12, bounds.size);
-  return (
-    <>
-      <color attach="background" args={[d.sky]} />
-      <hemisphereLight args={[d.sky.clone().lerp(new THREE.Color("#ffffff"), 0.6), d.ground, d.ambient * (indoors ? 1.6 : 1)]} />
-      <primitive object={target} position={[bounds.cx, 0, bounds.cz]} />
-      {d.sunIntensity > 0 && (
-        <directionalLight
-          position={sunPos.toArray()}
-          target={target}
-          color={d.sunColor}
-          intensity={d.sunIntensity}
-          castShadow
-          shadow-mapSize={[2048, 2048]}
-          shadow-camera-left={-half}
-          shadow-camera-right={half}
-          shadow-camera-top={half}
-          shadow-camera-bottom={-half}
-          shadow-camera-near={1}
-          shadow-camera-far={80}
-          shadow-bias={-0.0005}
-        />
-      )}
-    </>
-  );
-}
-
 /** Warm light from every lamp, plus a ceiling light in each room, once it's dark or lights are switched on. */
 function Lamps({ rooms }: { rooms: Room[] }) {
   const lit = useLit();
@@ -372,6 +350,7 @@ export default function View3D() {
   const selection = useStore((s) => s.selection);
   const select = useStore((s) => s.select);
   const walk = useStore((s) => s.view === "walk");
+  const q = QUALITY[useStore((s) => s.quality)];
   const focusRoomId = selection && selection.kind !== "item" ? selection.roomId : null;
   const focus = rooms.find((r) => r.id === focusRoomId) ?? null;
 
@@ -391,18 +370,19 @@ export default function View3D() {
 
   return (
     <Canvas
-      shadows
-      camera={{ position: start.pos.toArray(), fov: 45 }}
+      shadows={q.softShadows ? true : "soft"}
+      dpr={q.dpr}
+      camera={{ position: start.pos.toArray(), fov: 45, near: 0.05, far: 300 }}
       onPointerMissed={() => !walk && select(null)}
-      gl={{ preserveDrawingBuffer: true }}
+      gl={{ antialias: !q.post, powerPreference: "high-performance", stencil: false }}
     >
-      <Sunlight bounds={bounds} indoors={walk} />
+      <SceneLighting bounds={bounds} indoors={walk} />
       <Lamps rooms={rooms} />
       <mesh rotation={[-Math.PI / 2, 0, 0]} position={[bounds.cx, -0.01, bounds.cz]} receiveShadow>
         <planeGeometry args={[200, 200]} />
         <meshStandardMaterial color="#e4ddd2" />
       </mesh>
-      {!walk && <ContactShadows position={[bounds.cx, 0, bounds.cz]} scale={bounds.size * 2} opacity={0.25} blur={2} />}
+      {!walk && q.contactShadows && <ContactShadows position={[bounds.cx, 0, bounds.cz]} scale={bounds.size * 2} opacity={0.25} blur={2} />}
 
       {rooms.map((r) => {
         const focused = focus?.id === r.id;
@@ -420,6 +400,8 @@ export default function View3D() {
       })}
 
       <Items locked={walk} />
+
+      <PostEffects walk={walk} />
 
       {walk ? (
         <WalkControls key="walk" rooms={rooms} start={walkStart} />
