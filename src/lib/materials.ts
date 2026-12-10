@@ -98,6 +98,33 @@ export function leatherNormal() {
   return grain;
 }
 
+let loops: THREE.Texture | null = null;
+/** Bouclé: a dense pile of small, random yarn loops. */
+export function boucleNormal() {
+  if (loops) return loops;
+  const size = SIZE;
+  const h = new Float32Array(size * size);
+  const r = rng(23);
+  for (let k = 0; k < 900; k++) {
+    const cx = r() * size;
+    const cy = r() * size;
+    const rad = 1.5 + r() * 2.5;
+    const amp = 0.5 + r() * 0.5;
+    for (let dy = -5; dy <= 5; dy++)
+      for (let dx = -5; dx <= 5; dx++) {
+        const d = Math.sqrt(dx * dx + dy * dy);
+        // A ring: high on the loop, lower in its middle.
+        const v = amp * Math.exp(-((d - rad) * (d - rad)) / 1.2);
+        const x = (Math.floor(cx) + dx + size) % size;
+        const y = (Math.floor(cy) + dy + size) % size;
+        h[y * size + x] = Math.max(h[y * size + x], v);
+      }
+  }
+  loops = normalFromHeight(h, size, 2.2);
+  loops.repeat.set(9, 9);
+  return loops;
+}
+
 function shade(hex: string, amt: number) {
   const c = new THREE.Color(hex);
   if (amt < 0) c.lerp(new THREE.Color("#000000"), -amt);
@@ -241,6 +268,17 @@ export function partMaterial(p: PartMaterial, tint = 0, glow = false, print: THR
           normalScale: new THREE.Vector2(0.12, 0.12),
         });
         break;
+      case "boucle":
+        m = new THREE.MeshPhysicalMaterial({
+          color,
+          roughness: 1,
+          sheen: 0.8,
+          sheenRoughness: 0.9,
+          sheenColor: shade(p.color, 0.3),
+          normalMap: boucleNormal(),
+          normalScale: new THREE.Vector2(1.1, 1.1),
+        });
+        break;
       case "leather":
         m = new THREE.MeshPhysicalMaterial({
           color,
@@ -301,6 +339,8 @@ export function partMaterial(p: PartMaterial, tint = 0, glow = false, print: THR
       case "plant":
         m = new THREE.MeshStandardMaterial({ color, roughness: 0.7, side: THREE.DoubleSide });
         break;
+      default:
+        m = new THREE.MeshStandardMaterial({ color, roughness: 0.6 });
     }
   if (double) m.side = THREE.DoubleSide;
   matCache.set(key, m);

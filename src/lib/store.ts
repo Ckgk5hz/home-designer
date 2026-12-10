@@ -153,12 +153,14 @@ export function sampleItems(rooms: Room[]): Item[] {
   };
   const living = byName("Living room");
   add("rug", living.x + 2.6, living.y + 2.6);
-  add("sofa3", living.x + 2.6, living.y + living.d - 0.5);
-  add("coffee", living.x + 2.6, living.y + 2.5);
-  add("armchair", living.x + 0.9, living.y + 3.0, 45);
+  add("cloudsofa", living.x + 2.6, living.y + living.d - 0.55);
+  add("travertine", living.x + 2.6, living.y + 2.5);
+  add("bouclechair", living.x + 0.9, living.y + 2.9, 45);
+  add("fluted", living.x + 1.05, living.y + living.d - 0.35);
+  add("arclamp", living.x + 4.45, living.y + living.d - 0.75, 90);
   add("jhoola", living.x + 1.0, living.y + 0.9);
   add("tvunit", living.x + 4.6, living.y + 1.3);
-  add("plant", living.x + 4.55, living.y + 3.85);
+  add("scan-potted_plant_01", living.x + 4.55, living.y + 2.6);
   add("fan", living.x + 2.6, living.y + 2.4);
   add("art", living.x + 2.6, living.y + living.d - 0.1);
   const pooja = byName("Pooja");
@@ -171,7 +173,7 @@ export function sampleItems(rooms: Room[]): Item[] {
   add("chair", cx + 0.3, cy - 0.62);
   add("chair", cx - 0.3, cy + 0.62, 180);
   add("chair", cx + 0.3, cy + 0.62, 180);
-  add("pendant", cx, cy);
+  add("rattanpendant", cx, cy);
   const kitchen = byName("Kitchen");
   add("counter", kitchen.x + kitchen.w / 2 + 0.05, kitchen.y + 0.3);
   add("fridge", kitchen.x + kitchen.w - 0.4, kitchen.y + kitchen.d - 0.5);
@@ -183,6 +185,7 @@ export function sampleItems(rooms: Room[]): Item[] {
   add("wardrobe", bed.x + 2.0, bed.y + bed.d - 0.3);
   add("rug", bed.x + 2.0, bed.y + 2.6, 0, { w: 1.8, d: 1.2, parts: { field: { kind: "fabric", color: "#d9c2a3" }, border: { kind: "fabric", color: "#8c5a3c" } } });
   add("curtains", bed.x + 0.1, bed.y + 1.95);
+  add("archmirror", bed.x + 3.95, bed.y + 2.3);
   const bath = byName("Bathroom");
   add("toilet", bath.x + 0.45, bath.y + bath.d - 0.4);
   add("vanity", bath.x + bath.w - 0.3, bath.y + 1.4);
@@ -194,7 +197,8 @@ export function sampleItems(rooms: Room[]): Item[] {
   add("bookshelf", bed2.x + 0.2, bed2.y + 1.6);
   const balcony = byName("Balcony");
   add("plant", balcony.x + 0.5, balcony.y + 0.5);
-  add("plant", balcony.x + balcony.w - 0.5, balcony.y + 0.5);
+  add("scan-potted_plant_02", balcony.x + balcony.w - 0.5, balcony.y + 0.5);
+  add("canechair", balcony.x + 2.6, balcony.y + 0.7, 180);
   add("chowki", balcony.x + 3.8, balcony.y + 0.7);
   return items;
 }

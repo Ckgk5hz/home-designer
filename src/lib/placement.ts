@@ -72,7 +72,7 @@ export function newItemFromDef(def: FurnitureDef, id: string, x: number, y: numb
     x,
     y,
     rot: 0,
-    elevation: def.mount === "wall" ? (def.elevation ?? 1.2) : def.mount === "ceiling" ? WALL_HEIGHT - def.h - (def.id === "fan" ? 0 : 0.6) : 0,
+    elevation: def.mount === "wall" ? (def.elevation ?? 1.2) : def.mount === "ceiling" ? WALL_HEIGHT - def.h - (def.id === "fan" || def.model ? 0 : 0.6) : 0,
     w: def.w,
     d: def.d,
     h: def.h,

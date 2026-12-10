@@ -74,7 +74,7 @@ export interface FloorFinish {
   layout: TileLayout;
 }
 
-export type MatKind = "fabric" | "velvet" | "leather" | "wood" | "metal" | "brass" | "glass" | "marble" | "lacquer" | "cane" | "ceramic" | "plant";
+export type MatKind = "fabric" | "velvet" | "leather" | "wood" | "metal" | "brass" | "glass" | "marble" | "lacquer" | "cane" | "ceramic" | "plant" | "boucle";
 
 export interface PartMaterial {
   kind: MatKind;

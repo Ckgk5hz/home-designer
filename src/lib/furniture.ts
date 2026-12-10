@@ -1,6 +1,6 @@
 import type { MatKind, Mount, PartMaterial } from "./types";
 
-export type Category = "Living" | "Indian" | "Bedroom" | "Dining" | "Kitchen" | "Bath" | "Lighting" | "Decor";
+export type Category = "Trending" | "Living" | "Indian" | "Bedroom" | "Dining" | "Kitchen" | "Bath" | "Lighting" | "Decor";
 
 export interface FurnitureDef {
   id: string;
@@ -19,11 +19,78 @@ export interface FurnitureDef {
   price?: number;
   /** Not listed in the catalogue: used for imported pictures. */
   hidden?: boolean;
+  /** A photo-scanned glTF model in /public/models, drawn instead of a sculpted one. */
+  model?: string;
+  /** Turns the scan (radians) so its front faces the room. */
+  modelRot?: number;
+  /** Badge on the catalogue card. */
+  tag?: "Real 3D scan" | "Trending";
+  /** Card colour for pieces without recolourable parts. */
+  swatch?: string;
+  /** What to search for in shops, when it differs from the name. */
+  search?: string;
 }
+
+/** A photo-scanned model from Poly Haven (CC0): real geometry and real photographed textures. */
+const scan = (id: string, name: string, category: Category, icon: string, w: number, d: number, h: number, swatch: string, extra: Partial<FurnitureDef> = {}): FurnitureDef => ({
+  id: `scan-${id}`,
+  name,
+  category,
+  icon,
+  w,
+  d,
+  h,
+  mount: "floor",
+  parts: {},
+  model: id,
+  tag: "Real 3D scan",
+  swatch,
+  ...extra,
+});
 
 const m = (kind: MatKind, color: string): PartMaterial => ({ kind, color });
 
 export const FURNITURE: FurnitureDef[] = [
+  // Trending: the pieces all over Pinterest boards and Amazon and Temu best-seller lists.
+  { id: "cloudsofa", name: "Cloud sofa (bouclé)", category: "Trending", icon: "☁️", tag: "Trending", search: "cloud sofa boucle", w: 2.4, d: 1.05, h: 0.72, mount: "floor", againstWall: true, parts: { body: m("boucle", "#f1ebe1"), legs: m("wood", "#c49a6c") } },
+  { id: "bouclechair", name: "Curved bouclé chair", category: "Trending", icon: "🪑", tag: "Trending", search: "boucle accent chair curved", w: 0.82, d: 0.78, h: 0.74, mount: "floor", parts: { body: m("boucle", "#efe7da"), legs: m("wood", "#9c6b3e") } },
+  { id: "canechair", name: "Cane accent chair", category: "Trending", icon: "🪑", tag: "Trending", search: "rattan cane accent chair", w: 0.62, d: 0.7, h: 0.8, mount: "floor", parts: { frame: m("wood", "#9c6b3e"), cane: m("cane", "#d9b77a"), cushion: m("fabric", "#f4efe6") } },
+  { id: "travertine", name: "Travertine coffee table", category: "Trending", icon: "🪨", tag: "Trending", search: "travertine coffee table oval", w: 1.2, d: 0.65, h: 0.36, mount: "floor", parts: { stone: m("marble", "#e3d6bf") } },
+  { id: "fluted", name: "Fluted side table", category: "Trending", icon: "🏛️", tag: "Trending", search: "fluted side table", w: 0.45, d: 0.45, h: 0.52, mount: "floor", parts: { body: m("lacquer", "#e9dfcf") } },
+  { id: "archmirror", name: "Arched floor mirror", category: "Trending", icon: "🪞", tag: "Trending", search: "arched full length floor mirror", w: 0.65, d: 0.04, h: 1.7, mount: "floor", againstWall: true, parts: { frame: m("brass", "#c99a2e"), glass: m("glass", "#e6f2f7") } },
+  { id: "wavymirror", name: "Wavy mirror", category: "Trending", icon: "〰️", tag: "Trending", search: "wavy wall mirror", w: 0.6, d: 0.03, h: 0.85, mount: "wall", elevation: 1.15, parts: { frame: m("lacquer", "#f3f1ec"), glass: m("glass", "#e6f2f7") } },
+  { id: "mushroomlamp", name: "Mushroom lamp", category: "Trending", icon: "🍄", tag: "Trending", search: "mushroom table lamp", w: 0.3, d: 0.3, h: 0.38, mount: "floor", parts: { shade: m("glass", "#f6e7c8"), base: m("ceramic", "#e9dfcf") } },
+  { id: "arclamp", name: "Arc floor lamp", category: "Trending", icon: "💡", tag: "Trending", search: "arc floor lamp", w: 0.4, d: 1.4, h: 1.95, mount: "floor", parts: { shade: m("brass", "#b8913a"), stand: m("marble", "#f1efea") } },
+  { id: "rattanpendant", name: "Rattan pendant", category: "Trending", icon: "🏮", tag: "Trending", search: "rattan pendant light", w: 0.5, d: 0.5, h: 0.32, mount: "ceiling", parts: { shade: m("cane", "#c49a6c") } },
+  // Real photo-scanned pieces.
+  scan("Sofa_01", "Camelback sofa", "Living", "🛋️", 1.57, 0.66, 0.8, "#c8bfb2", { againstWall: true, search: "camelback sofa" }),
+  scan("sofa_02", "Chesterfield sofa", "Living", "🛋️", 1.81, 0.82, 0.71, "#2a2624", { againstWall: true, search: "black leather chesterfield sofa" }),
+  scan("sofa_03", "Classic leather sofa", "Living", "🛋️", 2.73, 0.93, 1.12, "#5c3a24", { againstWall: true, search: "brown leather sofa rolled arm" }),
+  scan("mid_century_lounge_chair", "Lounge chair with ottoman", "Living", "💺", 1.01, 1.19, 1.17, "#3b2a20", { search: "mid century lounge chair ottoman" }),
+  scan("modern_arm_chair_01", "Leather and wood armchair", "Living", "💺", 0.82, 0.99, 1.02, "#2a2624", { search: "leather wood frame armchair" }),
+  scan("ArmChair_01", "French armchair", "Living", "💺", 0.85, 0.77, 1.07, "#a8a39b", { search: "french bergere armchair" }),
+  scan("GreenChair_01", "Green French chair", "Living", "💺", 0.67, 0.66, 1.06, "#2f4a3a", { search: "green louis accent chair" }),
+  scan("Ottoman_01", "Leather ottoman", "Living", "🟫", 0.89, 0.62, 0.62, "#2a2220", { search: "leather ottoman" }),
+  scan("coffee_table_round_01", "Round glass coffee table", "Living", "⚪", 1.3, 1.3, 0.49, "#c9d6da", { search: "round glass coffee table metal legs" }),
+  scan("modern_coffee_table_01", "Wood and glass coffee table", "Living", "🟫", 1.2, 0.6, 0.39, "#c49a6c", { modelRot: Math.PI / 2, search: "wood glass coffee table" }),
+  scan("modern_coffee_table_02", "Carved square coffee table", "Living", "⬛", 1.2, 1.2, 0.37, "#3b2a20", { search: "carved square coffee table" }),
+  scan("side_table_01", "Wooden side table", "Living", "◻️", 0.55, 0.45, 0.55, "#9c6b3e", { search: "wooden side table" }),
+  scan("side_table_tall_01", "Tall plant stand", "Living", "◻️", 0.38, 0.38, 0.76, "#3b2a20", { search: "tall side table plant stand" }),
+  scan("wooden_display_shelves_01", "Cube display shelves", "Living", "📚", 1.08, 0.37, 1.56, "#c49a6c", { modelRot: Math.PI / 2, againstWall: true, search: "wooden display shelf" }),
+  scan("chinese_armchair", "Carved wooden armchair", "Indian", "🪑", 0.85, 0.79, 1.59, "#5a2e1e", { search: "carved wooden armchair" }),
+  scan("brass_diya_lantern", "Brass diya lantern", "Indian", "🪔", 0.12, 0.12, 0.38, "#c99a2e", { search: "brass diya lantern" }),
+  scan("vintage_day_bed", "Vintage daybed", "Bedroom", "🛏️", 1.97, 0.86, 1.13, "#8a7a64", { againstWall: true, search: "daybed" }),
+  scan("ClassicNightstand_01", "Carved nightstand", "Bedroom", "🗄️", 0.57, 0.42, 0.7, "#3b2a20", { againstWall: true, search: "carved wood nightstand" }),
+  scan("drawer_cabinet", "Industrial shelf with drawers", "Bedroom", "🗄️", 1.14, 0.49, 1.88, "#7a4a2a", { againstWall: true, search: "industrial shelf with drawers" }),
+  scan("dining_chair_02", "Leather dining chair", "Dining", "🪑", 0.43, 0.58, 0.97, "#3b2a20", { search: "leather dining chair" }),
+  scan("painted_wooden_chair_02", "Blue ladderback chair", "Dining", "🪑", 0.64, 0.66, 1.26, "#7d93a3", { search: "ladderback farmhouse chair" }),
+  scan("round_wooden_table_02", "Round pedestal table", "Dining", "⚪", 0.8, 0.8, 0.75, "#3b2a20", { search: "round pedestal table" }),
+  scan("bar_chair_round_01", "Bar stool", "Kitchen", "🪑", 0.48, 0.49, 0.75, "#2e2e2e", { search: "bar stool" }),
+  scan("modern_ceiling_lamp_01", "Modern ceiling lamp", "Lighting", "💡", 0.43, 0.43, 0.73, "#2e2e2e", { mount: "ceiling", search: "modern pendant light" }),
+  scan("potted_plant_01", "Tall potted plant", "Decor", "🪴", 0.59, 0.63, 1.35, "#4f7a3a", { search: "tall indoor plant pot" }),
+  scan("potted_plant_02", "Leafy potted plant", "Decor", "🪴", 0.7, 0.66, 0.84, "#4f7a3a", { search: "indoor potted plant" }),
+  scan("brass_vase_01", "Tall brass vase", "Decor", "🏺", 0.23, 0.23, 0.69, "#b8913a", { search: "tall brass floor vase" }),
+  scan("ornate_mirror_01", "Ornate gold mirror", "Decor", "🪞", 0.49, 0.03, 0.74, "#c99a2e", { mount: "wall", elevation: 1.2, search: "ornate gold mirror" }),
   // Living
   { id: "sofa3", name: "3-seater sofa", category: "Living", icon: "🛋️", w: 2.1, d: 0.92, h: 0.85, mount: "floor", againstWall: true, parts: { body: m("fabric", "#8a9a8c"), cushions: m("fabric", "#a7b5a8"), legs: m("wood", "#5f412d") } },
   { id: "sofa2", name: "2-seater sofa", category: "Living", icon: "🛋️", w: 1.6, d: 0.9, h: 0.85, mount: "floor", againstWall: true, parts: { body: m("velvet", "#c4826a"), cushions: m("velvet", "#d49a84"), legs: m("brass", "#b8913a") } },
@@ -87,7 +154,7 @@ export const FURNITURE: FurnitureDef[] = [
 
 export const CATALOG = FURNITURE.filter((f) => !f.hidden);
 
-export const CATEGORIES: Category[] = ["Living", "Indian", "Bedroom", "Dining", "Kitchen", "Bath", "Lighting", "Decor"];
+export const CATEGORIES: Category[] = ["Trending", "Living", "Indian", "Bedroom", "Dining", "Kitchen", "Bath", "Lighting", "Decor"];
 
 export const furnitureById = (id: string) => FURNITURE.find((f) => f.id === id);
 
@@ -104,13 +171,14 @@ export const MAT_LABEL: Record<MatKind, string> = {
   cane: "Cane",
   ceramic: "Ceramic",
   plant: "Leaves",
+  boucle: "Bouclé",
 };
 
 /** Materials a part can switch between, by the kind it starts as. */
 export function materialChoices(kind: MatKind): MatKind[] {
   if (kind === "plant") return ["plant"];
   if (kind === "glass") return ["glass"];
-  if (["fabric", "velvet", "leather"].includes(kind)) return ["fabric", "velvet", "leather"];
+  if (["fabric", "velvet", "leather", "boucle"].includes(kind)) return ["boucle", "fabric", "velvet", "leather"];
   return ["wood", "lacquer", "metal", "brass", "marble", "cane", "ceramic"];
 }
 
@@ -127,4 +195,5 @@ export const MAT_SWATCHES: Record<MatKind, string[]> = {
   cane: ["#d9b77a", "#c49a6c", "#a07a4a"],
   ceramic: ["#ffffff", "#f3f1ec", "#c97b5a", "#2b5d6b", "#5b5a57", "#e9dfcf"],
   plant: ["#4f7a3a", "#2f5d3a", "#6b8f5e"],
+  boucle: ["#f4efe6", "#efe7da", "#e3d6bf", "#d9c2a3", "#c8b8a2", "#a39e93", "#6b5d4f"],
 };
