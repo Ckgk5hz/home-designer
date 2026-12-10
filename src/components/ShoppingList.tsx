@@ -39,7 +39,7 @@ function Row({ it, room, onOpen }: { it: Item; room: string; onOpen: () => void 
       <div className="flex w-56 flex-wrap justify-end gap-x-2 text-xs">
         {it.sourceUrl ? (
           <a href={it.sourceUrl} target="_blank" rel="noreferrer noopener" className="text-orange-600 hover:underline">
-            Open saved link ↗
+            {furnitureById(it.defId)?.product ? `Buy at ${furnitureById(it.defId)!.product!.store} ↗` : "Open saved link ↗"}
           </a>
         ) : (
           shopLinks(furnitureById(it.defId)?.search ?? it.name).map((l) => (

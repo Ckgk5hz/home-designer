@@ -1,6 +1,7 @@
+import { PRODUCTS } from "./products";
 import type { MatKind, Mount, PartMaterial } from "./types";
 
-export type Category = "Trending" | "Living" | "Indian" | "Bedroom" | "Dining" | "Kitchen" | "Bath" | "Lighting" | "Decor";
+export type Category = "IKEA" | "Trending" | "Living" | "Indian" | "Bedroom" | "Dining" | "Kitchen" | "Bath" | "Lighting" | "Decor";
 
 export interface FurnitureDef {
   id: string;
@@ -24,7 +25,11 @@ export interface FurnitureDef {
   /** Turns the scan (radians) so its front faces the room. */
   modelRot?: number;
   /** Badge on the catalogue card. */
-  tag?: "Real 3D scan" | "Trending";
+  tag?: "Real 3D scan" | "Trending" | "IKEA";
+  /** A real product: draw it with this catalogue model, at the product's own size and colours. */
+  base?: string;
+  /** Where to buy it, what it costs and how the store describes it. */
+  product?: { store: string; url: string; price: number; colour: string; checked: string; note?: string; size: [number, number, number] };
   /** Card colour for pieces without recolourable parts. */
   swatch?: string;
   /** What to search for in shops, when it differs from the name. */
@@ -63,6 +68,7 @@ export const FURNITURE: FurnitureDef[] = [
   { id: "arclamp", name: "Arc floor lamp", category: "Trending", icon: "💡", tag: "Trending", search: "arc floor lamp", w: 0.4, d: 1.4, h: 1.95, mount: "floor", parts: { shade: m("brass", "#b8913a"), stand: m("marble", "#f1efea") } },
   { id: "rattanpendant", name: "Rattan pendant", category: "Trending", icon: "🏮", tag: "Trending", search: "rattan pendant light", w: 0.5, d: 0.5, h: 0.32, mount: "ceiling", parts: { shade: m("cane", "#c49a6c") } },
   // Real photo-scanned pieces.
+  ...PRODUCTS,
   scan("Sofa_01", "Camelback sofa", "Living", "🛋️", 1.57, 0.66, 0.8, "#c8bfb2", { againstWall: true, search: "camelback sofa" }),
   scan("sofa_02", "Chesterfield sofa", "Living", "🛋️", 1.81, 0.82, 0.71, "#2a2624", { againstWall: true, search: "black leather chesterfield sofa" }),
   scan("sofa_03", "Classic leather sofa", "Living", "🛋️", 2.73, 0.93, 1.12, "#5c3a24", { againstWall: true, search: "brown leather sofa rolled arm" }),
@@ -145,6 +151,10 @@ export const FURNITURE: FurnitureDef[] = [
   { id: "art", name: "Wall art", category: "Decor", icon: "🖼️", w: 0.9, d: 0.04, h: 0.6, mount: "wall", elevation: 1.3, parts: { frame: m("wood", "#3b2a20"), canvas: m("lacquer", "#e09f3e") } },
   { id: "shelf", name: "Wall shelf", category: "Decor", icon: "➖", w: 1.0, d: 0.22, h: 0.04, mount: "wall", elevation: 1.5, parts: { board: m("wood", "#c49a6c") } },
   { id: "curtains", name: "Curtains", category: "Decor", icon: "🪟", w: 1.8, d: 0.12, h: 2.4, mount: "wall", elevation: 0.05, parts: { fabric: m("fabric", "#e9dfcf"), rod: m("brass", "#b8913a") } },
+  // Generic shapes used when a pasted product is built in 3D.
+  { id: "wingchair", name: "Wing chair", category: "Living", icon: "💺", w: 0.82, d: 0.9, h: 1.0, mount: "floor", hidden: true, parts: { body: m("fabric", "#8a8a8a"), legs: m("wood", "#3b2a20") } },
+  { id: "kallax", name: "Cube shelf", category: "Living", icon: "🔲", w: 0.77, d: 0.39, h: 1.47, mount: "floor", againstWall: true, hidden: true, parts: { frame: m("lacquer", "#f3f1ec") } },
+  { id: "roundtable4", name: "Round table", category: "Dining", icon: "⚪", w: 1.05, d: 1.05, h: 0.74, mount: "floor", hidden: true, parts: { top: m("wood", "#c49a6c"), legs: m("wood", "#9c6b3e") } },
   // Imported pictures
   { id: "cutout", name: "Cutout", category: "Decor", icon: "✂️", w: 0.8, d: 0.06, h: 0.8, mount: "floor", hidden: true, parts: {} },
   { id: "poster", name: "Poster", category: "Decor", icon: "🖼️", w: 0.6, d: 0.03, h: 0.8, mount: "wall", elevation: 1.2, hidden: true, parts: { frame: m("wood", "#3b2a20") } },
@@ -154,7 +164,7 @@ export const FURNITURE: FurnitureDef[] = [
 
 export const CATALOG = FURNITURE.filter((f) => !f.hidden);
 
-export const CATEGORIES: Category[] = ["Trending", "Living", "Indian", "Bedroom", "Dining", "Kitchen", "Bath", "Lighting", "Decor"];
+export const CATEGORIES: Category[] = ["IKEA", "Trending", "Living", "Indian", "Bedroom", "Dining", "Kitchen", "Bath", "Lighting", "Decor"];
 
 export const furnitureById = (id: string) => FURNITURE.find((f) => f.id === id);
 

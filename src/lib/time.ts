@@ -11,7 +11,7 @@ export function formatHour(h: number) {
   return `${h12}:${String(mm).padStart(2, "0")} ${ampm}`;
 }
 
-export const LAMP_IDS = ["floorlamp", "tablelamp", "pendant", "lantern", "mushroomlamp", "arclamp", "rattanpendant", "scan-modern_ceiling_lamp_01", "scan-brass_diya_lantern"];
+export const LAMP_IDS = ["floorlamp", "tablelamp", "pendant", "lantern", "mushroomlamp", "arclamp", "rattanpendant", "scan-modern_ceiling_lamp_01", "scan-brass_diya_lantern", "ikea-hektar", "ikea-fado"];
 
 /** Matches daylight(hour).night: the sun is low enough that lamps come on. */
 export function isNight(hour: number) {

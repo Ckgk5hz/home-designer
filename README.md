@@ -74,6 +74,13 @@ A web app for designing a home together: drag in rooms, style them, bring in rea
 - Real plants: monstera, bushy and spiky-leaved kinds with individual leaves and stems, merged into two draw calls each
 - Long-grain wood texture generated in the browser
 
+## Real products, like the IKEA planner
+
+- **IKEA tab**: 22 real IKEA products (KIVIK, FRIHETEN, STRANDMON, POÄNG, EKENÄSET, LACK, HEMNES, BILLY, KALLAX, MALM, PAX, MICKE, MARKUS, LISABO, HEKTAR, FADO, LOHALS and more) with their real names, colours, measurements and prices, and a link to the exact product page. Each is built in 3D at its true size and colour, with dedicated models for the iconic designs (wing chair, bentwood POÄNG, cube KALLAX, flat-panel MALM, MICKE desk, HEKTAR dome lamp, FADO globe)
+- Selecting a product shows its store, price, colour and measurements with a **View at IKEA** button; the shopping list says **Buy at IKEA** and uses the real price
+- **Paste any product link** (IKEA, Amazon, Wayfair, Temu, Pinterest…): the planner reads the title, description and Schema.org product data, works out what it is, reads its size from the listing (`89 3/4x37 3/8"`, `84"W x 35"D`, `200 x 90 cm`, `5'3"x7'7"`), samples its colour from the photo, and **Place in 3D** builds it as a real 3D piece linked back to the product
+- Prices were checked in December 2026; stores change them, so every price can be edited
+
 ## Trending pieces and real scans
 
 - **Trending**: the pieces all over Pinterest boards and Amazon and Temu best-seller lists, modelled in 3D: a cloud bouclé sofa, a curved bouclé chair, a cane accent chair, a travertine coffee table, a fluted side table, arched and wavy mirrors, a mushroom lamp, an arc floor lamp and a rattan pendant. Bouclé gets its own looped-yarn material

@@ -77,5 +77,6 @@ export function newItemFromDef(def: FurnitureDef, id: string, x: number, y: numb
     d: def.d,
     h: def.h,
     parts: JSON.parse(JSON.stringify(def.parts)),
+    ...(def.product ? { price: def.product.price, sourceUrl: def.product.url } : {}),
   };
 }

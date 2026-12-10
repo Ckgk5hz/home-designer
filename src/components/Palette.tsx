@@ -35,7 +35,7 @@ function FurniturePalette() {
   const list = useMemo(
     () =>
       CATALOG.filter(
-        (f) => (cat === "All" || f.category === cat || (cat === "Real scans" && !!f.model)) && `${f.name} ${f.search ?? ""}`.toLowerCase().includes(q.trim().toLowerCase()),
+        (f) => (cat === "All" || f.category === cat || (cat === "Real scans" && !!f.model)) && `${f.name} ${f.search ?? ""} ${f.product?.colour ?? ""} ${f.product?.store ?? ""}`.toLowerCase().includes(q.trim().toLowerCase()),
       ),
     [q, cat],
   );
@@ -96,12 +96,18 @@ function FurniturePalette() {
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={`/thumbs/${f.id}.webp`} alt="" loading="lazy" decoding="async" draggable={false} className="h-full w-full object-contain mix-blend-multiply transition group-hover:scale-105" />
               {f.tag && (
-                <span className={`absolute left-1 top-1 rounded-full px-1.5 py-px text-[9px] font-semibold ${f.tag === "Trending" ? "bg-rose-100 text-rose-700" : "bg-emerald-100 text-emerald-700"}`}>
-                  {f.tag === "Trending" ? "Trending" : "Real scan"}
+                <span
+                  className={`absolute left-1 top-1 rounded-full px-1.5 py-px text-[9px] font-semibold ${
+                    f.tag === "IKEA" ? "bg-[#0058a3] text-[#ffdb00]" : f.tag === "Trending" ? "bg-rose-100 text-rose-700" : "bg-emerald-100 text-emerald-700"
+                  }`}
+                >
+                  {f.tag === "IKEA" ? "IKEA" : f.tag === "Trending" ? "Trending" : "Real scan"}
                 </span>
               )}
+              {f.product && <span className="absolute bottom-1 right-1 rounded-md bg-white/90 px-1 text-[10px] font-semibold tabular-nums text-stone-800 shadow-sm">${f.product.price % 1 ? f.product.price.toFixed(2) : f.product.price}</span>}
             </span>
             <span className="text-[12px] font-medium leading-tight text-stone-800">{f.name}</span>
+            {f.product && <span className="-mt-1 text-[10px] leading-tight text-stone-500">{f.product.colour}</span>}
             <span className="text-[10px] text-stone-500">
               {formatLength(f.w, unit)} × {formatLength(f.d, unit)}
             </span>

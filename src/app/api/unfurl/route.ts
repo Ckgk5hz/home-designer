@@ -23,6 +23,35 @@ function decode(s: string) {
     .trim();
 }
 
+type LD = Record<string, unknown>;
+
+/** Schema.org Product data, which most shops embed for search engines. */
+function productLD(html: string): LD | null {
+  for (const m of html.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
+    try {
+      const data = JSON.parse(m[1].trim());
+      const all: LD[] = (Array.isArray(data) ? data : [data]).flatMap((d: LD) => (Array.isArray(d["@graph"]) ? (d["@graph"] as LD[]) : [d]));
+      const p = all.find((d) => {
+        const t = d["@type"];
+        return t === "Product" || (Array.isArray(t) && t.includes("Product"));
+      });
+      if (p) return p;
+    } catch {
+      // Not valid JSON: skip it.
+    }
+  }
+  return null;
+}
+
+const qv = (v: unknown) => {
+  if (!v || typeof v !== "object") return null;
+  const o = v as LD;
+  const n = parseFloat(String(o.value ?? ""));
+  if (!Number.isFinite(n)) return null;
+  const u = String(o.unitCode ?? o.unitText ?? "").toUpperCase();
+  return `${n}${u === "CMT" || u === "CM" ? " cm" : u === "MMT" || u === "MM" ? " mm" : '"'}`;
+};
+
 /** Reads a product, pin or article link and returns its main image, title and price. */
 export async function GET(req: Request) {
   const url = new URL(req.url).searchParams.get("url");
@@ -38,10 +67,18 @@ export async function GET(req: Request) {
     const title = meta(html, ["og:title", "twitter:title"]) ?? html.match(/<title[^>]*>([^<]*)<\/title>/i)?.[1]?.trim() ?? null;
     const price = meta(html, ["product:price:amount", "og:price:amount", "price"]);
     const currency = meta(html, ["product:price:currency", "og:price:currency", "priceCurrency"]);
+    const ld = productLD(html);
+    const offers = (Array.isArray(ld?.offers) ? (ld?.offers as LD[])[0] : (ld?.offers as LD | undefined)) ?? undefined;
+    const ldPrice = offers ? parseFloat(String(offers.price ?? offers.lowPrice ?? "")) : NaN;
+    const description = meta(html, ["og:description", "description", "twitter:description"]) ?? (typeof ld?.description === "string" ? ld.description : null);
+    const dims = [qv(ld?.width) && `W ${qv(ld?.width)}`, qv(ld?.depth) && `D ${qv(ld?.depth)}`, qv(ld?.height) && `H ${qv(ld?.height)}`].filter(Boolean).join(" x ");
+    // Everything that might say what it is, how big and what colour, for the planner to read.
+    const text = [title, typeof ld?.name === "string" ? ld.name : null, typeof ld?.color === "string" ? ld.color : null, dims || null, description].filter(Boolean).join(" · ").slice(0, 1200);
     return NextResponse.json({
+      text: text ? decode(text) : null,
       image: image ? new URL(image, final).toString() : null,
       title: title ? decode(title).slice(0, 140) : null,
-      price: price ? parseFloat(price.replace(/[^0-9.]/g, "")) || null : null,
+      price: price ? parseFloat(price.replace(/[^0-9.]/g, "")) || null : Number.isFinite(ldPrice) ? ldPrice : null,
       currency,
       site: final.hostname.replace(/^www\./, ""),
     });
