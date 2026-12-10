@@ -85,6 +85,39 @@ function Num({ label, value, onChange }: { label: string; value: number; onChang
   );
 }
 
+const inches = (v: number) => {
+  const whole = Math.floor(v);
+  const frac = v - whole;
+  const eighths = Math.round(frac * 8);
+  const f = ["", "1/8", "1/4", "3/8", "1/2", "5/8", "3/4", "7/8", ""][eighths];
+  return `${eighths === 8 ? whole + 1 : whole}${f ? ` ${f}` : ""}"`;
+};
+
+/** The real product behind this piece: store, price, colour, measurements and a link to buy it. */
+function ProductCard({ item }: { item: Item }) {
+  const def = furnitureById(item.defId)!;
+  const p = def.product!;
+  const resized = Math.abs(item.w - def.w) > 0.01 || Math.abs(item.d - def.d) > 0.01 || Math.abs(item.h - def.h) > 0.01;
+  return (
+    <div className="flex flex-col gap-2 rounded-xl border border-[#0058a3]/20 bg-[#0058a3]/[0.04] p-3">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="rounded bg-[#0058a3] px-1.5 py-px text-[10px] font-bold tracking-wide text-[#ffdb00]">{p.store}</span>
+        <span className="text-lg font-semibold tabular-nums text-stone-900">${p.price % 1 ? p.price.toFixed(2) : p.price}</span>
+      </div>
+      <div className="text-sm text-stone-700">{p.colour}</div>
+      <div className="text-xs text-stone-500">
+        W {inches(p.size[0])} × D {inches(p.size[1])} × H {inches(p.size[2])}
+      </div>
+      {p.note && <div className="text-xs text-stone-500">{p.note}</div>}
+      {resized && <div className="text-xs text-amber-700">Resized here: the real product is the size above.</div>}
+      <a href={p.url} target="_blank" rel="noreferrer noopener" className="mt-1 rounded-lg bg-[#0058a3] px-3 py-2 text-center text-sm font-semibold text-white hover:bg-[#004f93]">
+        View at {p.store} ↗
+      </a>
+      <p className="text-[10px] text-stone-400">Price checked {p.checked}. Stores change prices; edit it in the shopping list.</p>
+    </div>
+  );
+}
+
 export default function ItemPanel({ item }: { item: Item }) {
   const [tab, setTab] = useState<"style" | "size">("style");
   const update = useStore((s) => s.updateItem);
@@ -98,7 +131,14 @@ export default function ItemPanel({ item }: { item: Item }) {
   return (
     <div className="flex flex-col gap-4">
       <div className="flex items-start gap-3">
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-stone-100 text-2xl">{def?.icon ?? "🪑"}</span>
+        <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#f7f3ed] text-2xl">
+          {def && !def.hidden ? (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img src={`/thumbs/${def.id}.webp`} alt="" className="h-full w-full object-contain mix-blend-multiply" />
+          ) : (
+            (def?.icon ?? "🪑")
+          )}
+        </span>
         <div className="min-w-0 flex-1">
           <input
             value={item.name}
@@ -108,6 +148,8 @@ export default function ItemPanel({ item }: { item: Item }) {
           <p className="px-1 text-xs text-stone-500">{def?.category} · drag to move, R to rotate</p>
         </div>
       </div>
+
+      {def?.product && <ProductCard item={item} />}
 
       <TogetherSection targetId={item.id} />
 

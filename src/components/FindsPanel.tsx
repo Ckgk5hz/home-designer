@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { aiRemove, imageSize, quickRemove } from "@/lib/bgremove";
 import { deleteImage, newImageId, putImage, useImageUrl } from "@/lib/imageStore";
 import { useStore } from "@/lib/store";
+import { PLACEABLE_TYPES, dominantColour, guessType, parseSize } from "@/lib/productMatch";
 import type { Find, PlaceAs } from "@/lib/types";
 
 const uid = () => Math.random().toString(36).slice(2, 10);
@@ -40,6 +41,7 @@ async function addFromBlob(blob: Blob, meta: Partial<Find> = {}) {
     sourceUrl: meta.sourceUrl,
     site: meta.site,
     price: meta.price,
+    text: meta.text,
     originalId,
     aspect: w / h,
     createdAt: Date.now(),
@@ -55,7 +57,7 @@ async function addFromLink(link: string) {
   if (!info.image) throw new Error("No picture found on that page. Save the image and upload it instead.");
   const img = await fetch(`/api/image?url=${encodeURIComponent(info.image)}`);
   if (!img.ok) throw new Error((await img.text()) || "Couldn't download the picture.");
-  return addFromBlob(await img.blob(), { title: info.title ?? info.site, sourceUrl: link, site: info.site, price: info.price ?? undefined });
+  return addFromBlob(await img.blob(), { title: info.title ?? info.site, sourceUrl: link, site: info.site, price: info.price ?? undefined, text: info.text ?? undefined });
 }
 
 function FindCard({ f }: { f: Find }) {
@@ -63,6 +65,11 @@ function FindCard({ f }: { f: Find }) {
   const update = useStore((s) => s.updateFind);
   const remove = useStore((s) => s.deleteFind);
   const place = useStore((s) => s.placeFind);
+  const place3D = useStore((s) => s.placeFind3D);
+  const text = `${f.title} ${f.text ?? ""}`;
+  const guess = guessType(text);
+  const size = parseSize(text);
+  const [kind, setKind] = useState<string>(guess?.id ?? "");
   const [busy, setBusy] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
@@ -93,6 +100,14 @@ function FindCard({ f }: { f: Find }) {
     const size = src ? await imageSize(src) : null;
     void deleteImage(f.cutoutId);
     update(f.id, { cutoutId: undefined, aspect: size ? size.w / size.h : f.aspect });
+  };
+
+  const build3D = async () => {
+    if (!kind) return;
+    const { getImage } = await import("@/lib/imageStore");
+    const img = await getImage(f.cutoutId ?? f.originalId);
+    const colour = img ? await dominantColour(img).catch(() => null) : null;
+    place3D(f.id, kind, { size, colour });
   };
 
   const placeBtn = (as: PlaceAs, label: string, icon: string) => (
@@ -162,6 +177,30 @@ function FindCard({ f }: { f: Find }) {
         )}
       </div>
       {err && <p className="text-[10px] text-red-600">{err}</p>}
+      <div className="flex flex-col gap-1 rounded-lg bg-orange-50 p-1.5">
+        <div className="flex items-center gap-1">
+          <select
+            value={kind}
+            onChange={(e) => setKind(e.target.value)}
+            aria-label="What is it?"
+            className="min-w-0 flex-1 rounded-md border border-orange-200 bg-white px-1 py-1 text-[11px] text-stone-700"
+          >
+            <option value="">What is it?</option>
+            {PLACEABLE_TYPES.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.label}
+              </option>
+            ))}
+          </select>
+          <button disabled={!kind} onClick={build3D} className="rounded-md bg-orange-500 px-2 py-1 text-[11px] font-semibold text-white hover:bg-orange-600 disabled:opacity-40">
+            Place in 3D
+          </button>
+        </div>
+        <p className="px-0.5 text-[10px] text-orange-800/80">
+          {size ? `Size from the listing: ${size.w.toFixed(2)} × ${size.d.toFixed(2)}${size.h ? ` × ${size.h.toFixed(2)}` : ""} m` : "No size in the listing: uses a typical size"}
+          {guess ? ` · looks like a ${guess.label.toLowerCase()}` : ""}
+        </p>
+      </div>
       <div className="grid grid-cols-4 gap-1">
         {placeBtn("cutout", "Furniture", "🪑")}
         {placeBtn("poster", "Poster", "🖼️")}

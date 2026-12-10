@@ -24,6 +24,8 @@ interface State {
   updateFind: (id: string, patch: Partial<Find>) => void;
   deleteFind: (id: string) => void;
   placeFind: (id: string, as: PlaceAs, x?: number, y?: number) => string | null;
+  /** Builds a saved product in 3D as a catalogue piece of its type, at its own size and colour. */
+  placeFind3D: (id: string, defId: string, opts: { size?: { w: number; d: number; h?: number } | null; colour?: string | null }) => string | null;
   selection: Selection;
   unit: Unit;
   view: ViewMode;
@@ -180,9 +182,9 @@ export function sampleItems(rooms: Room[]): Item[] {
   add("wallcab", kitchen.x + kitchen.w / 2, kitchen.y + 0.2);
   const bed = byName("Master bedroom");
   add("bedqueen", bed.x + 2.0, bed.y + 0.9);
-  add("nightstand", bed.x + 0.85, bed.y + 0.3);
-  add("nightstand", bed.x + 3.15, bed.y + 0.3);
-  add("wardrobe", bed.x + 2.0, bed.y + bed.d - 0.3);
+  add("ikea-hemnes-nightstand", bed.x + 0.85, bed.y + 0.3);
+  add("ikea-hemnes-nightstand", bed.x + 3.15, bed.y + 0.3);
+  add("ikea-pax", bed.x + 2.0, bed.y + bed.d - 0.3);
   add("rug", bed.x + 2.0, bed.y + 2.6, 0, { w: 1.8, d: 1.2, parts: { field: { kind: "fabric", color: "#d9c2a3" }, border: { kind: "fabric", color: "#8c5a3c" } } });
   add("curtains", bed.x + 0.1, bed.y + 1.95);
   add("archmirror", bed.x + 3.95, bed.y + 2.3);
@@ -192,9 +194,9 @@ export function sampleItems(rooms: Room[]): Item[] {
   add("shower", bath.x + bath.w - 0.55, bath.y + bath.d - 0.55);
   const bed2 = byName("Bedroom 2");
   add("bedsingle", bed2.x + bed2.w - 0.7, bed2.y + 2.3);
-  add("desk", bed2.x + 0.9, bed2.y + bed2.d - 0.3);
-  add("officechair", bed2.x + 0.9, bed2.y + bed2.d - 0.95, 180);
-  add("bookshelf", bed2.x + 0.2, bed2.y + 1.6);
+  add("ikea-micke", bed2.x + 0.9, bed2.y + bed2.d - 0.3);
+  add("ikea-markus", bed2.x + 0.9, bed2.y + bed2.d - 0.95, 180);
+  add("ikea-kallax", bed2.x + 0.2, bed2.y + 1.6);
   const balcony = byName("Balcony");
   add("plant", balcony.x + 0.5, balcony.y + 0.5);
   add("scan-potted_plant_02", balcony.x + balcony.w - 0.5, balcony.y + 0.5);
@@ -368,6 +370,39 @@ export const useStore = create<State>()(
       addFind: (f) => set({ finds: [f, ...get().finds] }),
       updateFind: (id, patch) => set({ finds: get().finds.map((f) => (f.id === id ? { ...f, ...patch } : f)) }),
       deleteFind: (id) => set({ finds: get().finds.filter((f) => f.id !== id) }),
+      placeFind3D: (id, defId, { size, colour }) => {
+        const f = get().finds.find((q) => q.id === id);
+        const def = furnitureById(defId);
+        if (!f || !def) return null;
+        const c = targetPoint(get());
+        if (!c) return null;
+        const base = newItemFromDef(def, uid(), c.x, c.y);
+        // Use the product's measurements when they look plausible for this kind of piece.
+        const ok = (v: number | undefined, ref: number) => v !== undefined && v > ref * 0.3 && v < ref * 3;
+        let w = base.w;
+        let d = base.d;
+        let h = base.h;
+        if (size) {
+          let [sw, sd] = [size.w, size.d];
+          if (def.id.startsWith("bed") && sw > sd) [sw, sd] = [sd, sw];
+          if (!def.id.startsWith("bed") && def.id !== "rug" && sd > sw && def.d < def.w) [sw, sd] = [sd, sw];
+          if (ok(sw, def.w)) w = sw;
+          if (ok(sd, def.d)) d = sd;
+          if (ok(size.h, def.h)) h = size.h!;
+        }
+        // Colour the main upholstery or body part like the photo.
+        const parts = { ...base.parts };
+        const main = ["body", "fabric", "field", "frame", "top", "seat", "cabinet", "shade"].find((k) => parts[k]);
+        if (colour && main) {
+          parts[main] = { ...parts[main], color: colour };
+          if (main === "body" && parts.cushions) parts.cushions = { ...parts.cushions, color: colour };
+        }
+        const it: Item = { ...base, name: f.title || def.name, w, d, h, parts, sourceUrl: f.sourceUrl, price: f.price };
+        const p = placeItem(it, get().rooms);
+        const item = { ...it, x: p.x, y: p.y, rot: p.rot };
+        set({ items: [...get().items, item], selection: { kind: "item", itemId: item.id } });
+        return item.id;
+      },
       placeFind: (id, as, x, y) => {
         const f = get().finds.find((q) => q.id === id);
         if (!f) return null;

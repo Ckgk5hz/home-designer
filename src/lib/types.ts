@@ -125,6 +125,8 @@ export interface Find {
   /** Width over height of the image currently in use. */
   aspect: number;
   createdAt: number;
+  /** Title, description and specs read from the product page, used to build it in 3D. */
+  text?: string;
 }
 
 /** Someone designing the home: you, your partner, family. */
