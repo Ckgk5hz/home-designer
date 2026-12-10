@@ -42,7 +42,7 @@ function Row({ it, room, onOpen }: { it: Item; room: string; onOpen: () => void 
             Open saved link ↗
           </a>
         ) : (
-          shopLinks(it.name).map((l) => (
+          shopLinks(furnitureById(it.defId)?.search ?? it.name).map((l) => (
             <a key={l.label} href={l.href} target="_blank" rel="noreferrer noopener" className="text-stone-500 hover:text-orange-600 hover:underline">
               {l.label}
             </a>

@@ -73,7 +73,13 @@ A web app for designing a home together: drag in rooms, style them, bring in rea
 - Shaker doors and drawer fronts with bar pulls, an undermount sink with a gooseneck tap, a glass hob with pan supports, chain-hung jhoola, ceiling fan with a turned motor housing and shaped blades
 - Real plants: monstera, bushy and spiky-leaved kinds with individual leaves and stems, merged into two draw calls each
 - Long-grain wood texture generated in the browser
-- **Showroom**: every piece has its own statically generated page with a studio 3D viewer (`/showroom`)
+
+## Trending pieces and real scans
+
+- **Trending**: the pieces all over Pinterest boards and Amazon and Temu best-seller lists, modelled in 3D: a cloud bouclé sofa, a curved bouclé chair, a cane accent chair, a travertine coffee table, a fluted side table, arched and wavy mirrors, a mushroom lamp, an arc floor lamp and a rattan pendant. Bouclé gets its own looped-yarn material
+- **Real scans**: 28 photo-scanned pieces from [Poly Haven](https://polyhaven.com) (CC0): sofas, armchairs, tables, shelves, plants, lamps, a brass diya lantern and more. Compressed with meshopt and WebP (9.5 MB in all), downloaded only when placed, warmed on hover, cached for a year, and fitted to whatever size you set
+- Every catalogue card shows a rendered product photo; filter by **Trending** or **Real scans**
+- Shopping links search Amazon, Temu, Pinterest, IKEA and Wayfair for each piece
 
 ## Fast and installable
 

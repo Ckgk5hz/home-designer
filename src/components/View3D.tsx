@@ -491,7 +491,7 @@ function Lamps({ rooms }: { rooms: Room[] }) {
       {lamps.map((it) => (
         <pointLight
           key={it.id}
-          position={[it.x, it.elevation + (it.defId === "pendant" ? -0.1 : it.h * 0.82), it.y]}
+          position={[it.x, it.elevation + (it.defId === "pendant" || it.defId === "rattanpendant" ? -0.1 : it.defId === "arclamp" ? it.h * 0.9 : it.h * 0.6), it.y]}
           color="#ffc978"
           intensity={it.defId === "tablelamp" ? 3 : 5}
           distance={5}

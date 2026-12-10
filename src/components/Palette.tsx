@@ -31,10 +31,12 @@ function FurniturePalette() {
   const unit = useStore((s) => s.unit);
   const addItem = useStore((s) => s.addItem);
   const [q, setQ] = useState("");
-  const [cat, setCat] = useState<Category | "All">("All");
+  const [cat, setCat] = useState<Category | "All" | "Real scans">("All");
   const list = useMemo(
     () =>
-      CATALOG.filter((f) => (cat === "All" || f.category === cat) && f.name.toLowerCase().includes(q.trim().toLowerCase())),
+      CATALOG.filter(
+        (f) => (cat === "All" || f.category === cat || (cat === "Real scans" && !!f.model)) && `${f.name} ${f.search ?? ""}`.toLowerCase().includes(q.trim().toLowerCase()),
+      ),
     [q, cat],
   );
 
@@ -62,7 +64,7 @@ function FurniturePalette() {
         className="rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-sm outline-none focus:border-orange-400"
       />
       <div className="flex flex-wrap gap-1">
-        {(["All", ...CATEGORIES] as const).map((c) => (
+        {(["All", ...CATEGORIES, "Real scans"] as const).map((c) => (
           <button
             key={c}
             onClick={() => setCat(c)}
@@ -83,13 +85,21 @@ function FurniturePalette() {
               e.dataTransfer.effectAllowed = "copy";
             }}
             onClick={() => addToRoom(f.id)}
-            className="flex cursor-grab flex-col items-start gap-1 rounded-xl border border-stone-200 bg-white p-2 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-orange-300 hover:shadow-md"
+            // Warm the browser cache for scanned models, so they appear at once when placed.
+            onPointerEnter={() => f.model && fetch(`/models/${f.model}.glb`, { priority: "low" } as RequestInit).catch(() => {})}
+            className="group relative flex cursor-grab flex-col items-start gap-1 rounded-xl border border-stone-200 bg-white p-2 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-orange-300 hover:shadow-md"
           >
             <span
-              className="flex h-10 w-full items-center justify-center rounded-lg text-xl"
-              style={{ background: `linear-gradient(135deg, ${Object.values(f.parts)[0].color}55, ${(Object.values(f.parts)[1] ?? Object.values(f.parts)[0]).color}55)` }}
+              className="relative flex h-20 w-full items-center justify-center overflow-hidden rounded-lg"
+              style={{ background: "#f7f3ed" }}
             >
-              {f.icon}
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img src={`/thumbs/${f.id}.webp`} alt="" loading="lazy" decoding="async" draggable={false} className="h-full w-full object-contain mix-blend-multiply transition group-hover:scale-105" />
+              {f.tag && (
+                <span className={`absolute left-1 top-1 rounded-full px-1.5 py-px text-[9px] font-semibold ${f.tag === "Trending" ? "bg-rose-100 text-rose-700" : "bg-emerald-100 text-emerald-700"}`}>
+                  {f.tag === "Trending" ? "Trending" : "Real scan"}
+                </span>
+              )}
             </span>
             <span className="text-[12px] font-medium leading-tight text-stone-800">{f.name}</span>
             <span className="text-[10px] text-stone-500">

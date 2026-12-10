@@ -1,7 +1,9 @@
 "use client";
 
+import { useGLTF } from "@react-three/drei";
 import { useFrame } from "@react-three/fiber";
-import { useMemo, useRef } from "react";
+import { Suspense, useMemo, useRef } from "react";
+import { furnitureById } from "@/lib/furniture";
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { partMaterial } from "@/lib/materials";
@@ -20,7 +22,7 @@ export function M({ p, tint = 0, glow: glowProp = false, double = false }: { p: 
 
 type V3 = [number, number, number];
 
-const SOFT = new Set(["fabric", "velvet", "leather"]);
+const SOFT = new Set(["fabric", "velvet", "leather", "boucle"]);
 const isSoft = (m: PartMaterial) => SOFT.has(m.kind);
 const boxCache = new Map<string, THREE.BufferGeometry>();
 
@@ -1111,7 +1113,7 @@ function Mirror({ it }: { it: Item }) {
       <B p={[0, H / 2, 0]} s={[W, H, D]} m={frame} />
       <mesh position={[0, H / 2, D / 2 + 0.002]}>
         <planeGeometry args={[W - 0.08, H - 0.08]} />
-        <meshStandardMaterial color={glass.color} metalness={1} roughness={0.04} />
+        <meshStandardMaterial color={glass.color} metalness={1} roughness={0.05} emissive="#4a5559" emissiveIntensity={0.6} />
       </mesh>
     </group>
   );
@@ -1239,8 +1241,389 @@ function PhotoRug({ it }: { it: Item }) {
   );
 }
 
+/**
+ * Trending pieces, in the shapes you see all over Pinterest and the Amazon and Temu best-seller
+ * lists: soft bouclé curves, cane, travertine, fluting, arches and mushroom lamps.
+ */
+function CloudSofa({ it }: { it: Item }) {
+  const { w: W, d: D, h: H } = it;
+  const { body, legs } = it.parts;
+  const seats = W > 2 ? 3 : 2;
+  const aw = 0.26;
+  const inner = W - aw * 2;
+  const cw = inner / seats;
+  const baseH = 0.36;
+  return (
+    <group>
+      {[-1, 1].map((sx) => (
+        <G key={sx} geo={taperedLeg(0.04, 0.03, 0.028)} m={legs} p={[sx * (W / 2 - 0.25), 0, 0]} />
+      ))}
+      <G geo={cushion(W, baseH, D, { r: 0.16, puff: 0.05 })} m={body} p={[0, 0.04 + baseH / 2, 0]} />
+      <G geo={cushion(W - 0.04, H - 0.04, 0.32, { r: 0.15, puff: 0.08 })} m={body} p={[0, 0.04 + (H - 0.04) / 2, -D / 2 + 0.16]} />
+      {[-1, 1].map((sx) => (
+        <G key={sx} geo={cushion(aw + 0.04, 0.58, D - 0.02, { r: 0.13, puff: 0.08, crown: 0.06 })} m={body} p={[sx * (W / 2 - aw / 2), 0.04 + 0.29, 0.01]} />
+      ))}
+      {Array.from({ length: seats }).map((_, i) => (
+        <G key={i} geo={cushion(cw + 0.02, 0.2, D - 0.32, { r: 0.09, crown: 0.18, puff: 0.06, flatBottom: true })} m={body} tint={0.02} p={[-inner / 2 + cw * (i + 0.5), baseH + 0.1, 0.15]} />
+      ))}
+      {Array.from({ length: seats }).map((_, i) => (
+        <G key={i} geo={cushion(cw, 0.34, 0.2, { r: 0.1, puff: 0.14 })} m={body} tint={0.03} p={[-inner / 2 + cw * (i + 0.5), baseH + 0.3, -D / 2 + 0.38]} rot={[-0.2, 0, 0]} />
+      ))}
+    </group>
+  );
+}
+
+function BoucleChair({ it }: { it: Item }) {
+  const { w: W, d: D, h: H } = it;
+  const { body, legs } = it.parts;
+  // A barrel back: an open ring of upholstery wrapping around the seat.
+  const shell = useMemo(() => {
+    const R = Math.min(W, D) / 2;
+    const s = new THREE.Shape();
+    s.absarc(0, 0, R, Math.PI * 0.1, Math.PI * 0.9, true);
+    s.absarc(0, 0, R - 0.13, Math.PI * 0.9, Math.PI * 0.1, false);
+    const g = new THREE.ExtrudeGeometry(s, { depth: H - 0.28, bevelEnabled: true, bevelThickness: 0.06, bevelSize: 0.06, bevelSegments: 6, curveSegments: 40 });
+    g.rotateX(-Math.PI / 2);
+    g.translate(0, 0.06, 0);
+    g.computeVertexNormals();
+    return g;
+  }, [W, D, H]);
+  return (
+    <group>
+      {corners(W * 0.7, D * 0.7, 0.04).map(([x, z]) => (
+        <G key={`${x}${z}`} geo={taperedLeg(0.12, 0.02, 0.014)} m={legs} p={[x, 0, z]} />
+      ))}
+      <G geo={cushion(W * 0.9, 0.3, D * 0.9, { r: 0.13, puff: 0.04 })} m={body} p={[0, 0.27, 0]} />
+      <G geo={shell} m={body} p={[0, 0.16, 0]} />
+      <G geo={cushion(W * 0.66, 0.14, D * 0.6, { r: 0.07, crown: 0.2, flatBottom: true })} m={body} tint={0.03} p={[0, 0.47, 0.06]} />
+    </group>
+  );
+}
+
+function CaneChair({ it }: { it: Item }) {
+  const { w: W, d: D, h: H } = it;
+  const { frame, cane, cushion: cm } = it.parts;
+  const sh = 0.44;
+  return (
+    <group>
+      {[-1, 1].map((sx) => (
+        <group key={sx}>
+          <G geo={tube([[sx * (W / 2 - 0.03), 0, D / 2 - 0.05], [sx * (W / 2 - 0.03), sh, D / 2 - 0.08], [sx * (W / 2 - 0.03), 0.62, D / 2 - 0.12]], 0.018)} m={frame} />
+          <G geo={tube([[sx * (W / 2 - 0.03), 0, -D / 2 + 0.05], [sx * (W / 2 - 0.035), sh, -D / 2 + 0.1], [sx * (W / 2 - 0.05), H, -D / 2 + 0.03]], 0.018)} m={frame} />
+          <G geo={tube([[sx * (W / 2 - 0.03), 0.62, D / 2 - 0.12], [sx * (W / 2 - 0.03), 0.63, 0], [sx * (W / 2 - 0.04), 0.66, -D / 2 + 0.07]], 0.016)} m={frame} />
+        </group>
+      ))}
+      <G geo={slab(W - 0.06, D - 0.12, 0.03, 0.03, 0, 0.006)} m={cane} p={[0, sh - 0.03, 0]} />
+      <G geo={arcPanel(W - 0.1, H - sh - 0.12, 0.018, 0.6)} m={cane} p={[0, sh + 0.06, -D / 2 + 0.08]} rot={[-0.14, 0, 0]} />
+      <G geo={cushion(W - 0.1, 0.08, D - 0.18, { r: 0.035, crown: 0.2, flatBottom: true })} m={cm} p={[0, sh + 0.03, 0.02]} />
+    </group>
+  );
+}
+
+/** An oval (pill) outline as a lathe-free extrusion, for travertine and stone tops. */
+function pill(w: number, d: number, h: number, bevel: number) {
+  return slab(w, d, h, Math.min(w, d) / 2, 0, bevel);
+}
+
+function Travertine({ it }: { it: Item }) {
+  const { w: W, d: D, h: H } = it;
+  const { stone } = it.parts;
+  const t = 0.05;
+  return (
+    <group>
+      <G geo={pill(W, D, t, 0.012)} m={stone} p={[0, H - t, 0]} />
+      <G geo={pill(W * 0.62, D * 0.55, H - t, 0.01)} m={stone} tint={-0.04} />
+    </group>
+  );
+}
+
+function fluted(r: number, h: number, flutes: number) {
+  const g = new THREE.CylinderGeometry(r, r, h, flutes * 8, 1, false);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i);
+    const z = p.getZ(i);
+    const len = Math.hypot(x, z);
+    if (len < r * 0.5) continue;
+    const a = Math.atan2(z, x);
+    const k = 1 - 0.045 * Math.pow(Math.abs(Math.sin((a * flutes) / 2)), 0.6);
+    p.setXYZ(i, (x / len) * r * k, p.getY(i), (z / len) * r * k);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+function Fluted({ it }: { it: Item }) {
+  const { w: W, h: H } = it;
+  const { body } = it.parts;
+  const geo = useMemo(() => fluted(W * 0.3, H - 0.06, 22), [W, H]);
+  return (
+    <group>
+      <G geo={geo} m={body} p={[0, (H - 0.06) / 2 + 0.02, 0]} />
+      <G geo={lathe([[0, 0], [W * 0.36, 0], [W * 0.36, 0.02], [0, 0.02]], 48)} m={body} />
+      <G geo={lathe([[0, H - 0.04], [W / 2 - 0.01, H - 0.04], [W / 2, H - 0.03], [W / 2, H - 0.008], [W / 2 - 0.008, H], [0, H]], 64)} m={body} tint={0.03} />
+    </group>
+  );
+}
+
+/** An arch: a rectangle with a semicircular top, as a Shape. */
+function archShape(w: number, h: number, inset = 0) {
+  const s = new THREE.Shape();
+  const W2 = w / 2 - inset;
+  const r = W2;
+  s.moveTo(-W2, inset);
+  s.lineTo(W2, inset);
+  s.lineTo(W2, h - w / 2);
+  s.absarc(0, h - w / 2, r, 0, Math.PI, false);
+  s.lineTo(-W2, inset);
+  return s;
+}
+
+function ArchMirror({ it }: { it: Item }) {
+  const { w: W, h: H, d: D } = it;
+  const { frame, glass } = it.parts;
+  const geo = useMemo(() => {
+    const outer = archShape(W, H);
+    const hole = archShape(W, H, 0.03);
+    outer.holes.push(hole as unknown as THREE.Path);
+    const g = new THREE.ExtrudeGeometry(outer, { depth: D, bevelEnabled: true, bevelThickness: 0.004, bevelSize: 0.004, bevelSegments: 2, curveSegments: 40 });
+    g.translate(0, 0, -D / 2);
+    return g;
+  }, [W, H, D]);
+  const mirror = useMemo(() => new THREE.ShapeGeometry(archShape(W, H, 0.03), 40), [W, H]);
+  return (
+    <group rotation={[-0.06, 0, 0]} position={[0, 0, 0.04]}>
+      <G geo={geo} m={frame} />
+      <mesh geometry={mirror} position={[0, 0, D / 2 - 0.004]}>
+        <meshStandardMaterial color={glass.color} metalness={1} roughness={0.05} emissive="#4a5559" emissiveIntensity={0.6} />
+      </mesh>
+    </group>
+  );
+}
+
+function WavyMirror({ it }: { it: Item }) {
+  const { w: W, h: H, d: D } = it;
+  const { frame, glass } = it.parts;
+  const make = (inset: number) => {
+    const s = new THREE.Shape();
+    const n = 120;
+    for (let i = 0; i <= n; i++) {
+      const a = (i / n) * Math.PI * 2;
+      // A squircle with a slow wave running round its edge.
+      const wave = 1 + 0.06 * Math.sin(a * 7);
+      const c = Math.cos(a);
+      const sn = Math.sin(a);
+      const x = Math.sign(c) * Math.pow(Math.abs(c), 0.6) * (W / 2 - inset) * wave;
+      const y = Math.sign(sn) * Math.pow(Math.abs(sn), 0.6) * (H / 2 - inset) * wave * 0.94 + H / 2;
+      if (i === 0) s.moveTo(x, y);
+      else s.lineTo(x, y);
+    }
+    return s;
+  };
+  const geo = useMemo(() => {
+    const g = new THREE.ExtrudeGeometry(make(0.02), { depth: D, bevelEnabled: true, bevelThickness: 0.01, bevelSize: 0.01, bevelSegments: 3 });
+    g.translate(0, 0, -D / 2);
+    return g;
+  }, [W, H, D]); // eslint-disable-line react-hooks/exhaustive-deps
+  const mirror = useMemo(() => new THREE.ShapeGeometry(make(0.06)), [W, H]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <group>
+      <G geo={geo} m={frame} />
+      <mesh geometry={mirror} position={[0, 0, D / 2 + 0.012]}>
+        <meshStandardMaterial color={glass.color} metalness={1} roughness={0.05} emissive="#4a5559" emissiveIntensity={0.6} />
+      </mesh>
+    </group>
+  );
+}
+
+function MushroomLamp({ it }: { it: Item }) {
+  const { w: W, h: H } = it;
+  const { shade, base } = it.parts;
+  const R = W / 2;
+  const stem = lathe(
+    [
+      [0, 0],
+      ...smoothProfile(
+        [
+          [R * 0.62, 0],
+          [R * 0.6, 0.02],
+          [R * 0.3, H * 0.15],
+          [R * 0.22, H * 0.4],
+          [R * 0.22, H * 0.62],
+        ],
+        5,
+      ),
+      [0, H * 0.62],
+    ],
+    40,
+  );
+  const cap = lathe(
+    [
+      [0, H],
+      ...smoothProfile(
+        [
+          [R * 0.5, H - 0.005],
+          [R * 0.85, H - 0.035],
+          [R, H * 0.68],
+          [R * 0.95, H * 0.6],
+          [R * 0.3, H * 0.6],
+        ],
+        5,
+      ),
+      [0, H * 0.6],
+    ],
+    48,
+  );
+  return (
+    <group>
+      <G geo={stem} m={base} />
+      <G geo={cap} m={shade} glow />
+    </group>
+  );
+}
+
+function ArcLamp({ it }: { it: Item }) {
+  const { d: D, h: H } = it;
+  const { shade, stand } = it.parts;
+  const reach = D - 0.35;
+  const arc = tube(
+    [
+      [0, 0.08, -D / 2 + 0.15],
+      [0, H * 0.7, -D / 2 + 0.15 + reach * 0.08],
+      [0, H, -D / 2 + 0.15 + reach * 0.45],
+      [0, H * 0.92, -D / 2 + 0.15 + reach * 0.85],
+      [0, H - 0.2, -D / 2 + 0.15 + reach],
+    ],
+    0.012,
+    64,
+    10,
+  );
+  const dome = lathe(
+    smoothProfile(
+      [
+        [0.2, 0],
+        [0.19, 0.06],
+        [0.14, 0.15],
+        [0.04, 0.2],
+        [0.015, 0.21],
+      ],
+      6,
+    ),
+    48,
+  );
+  const tip: V3 = [0, H - 0.44, -D / 2 + 0.15 + reach];
+  return (
+    <group>
+      <G geo={slab(0.34, 0.34, 0.08, 0.04, 0, 0.01)} m={stand} p={[0, 0, -D / 2 + 0.15]} />
+      <G geo={arc} m={shade} />
+      <G geo={dome} m={shade} double p={tip} />
+      <S p={[tip[0], tip[1] + 0.06, tip[2]]} r={0.045} m={{ kind: "glass", color: "#fff1c4" }} glow />
+    </group>
+  );
+}
+
+function RattanPendant({ it }: { it: Item }) {
+  const { w: W, h: H } = it;
+  const { shade } = it.parts;
+  const dome = lathe(
+    smoothProfile(
+      [
+        [W / 2, 0],
+        [W * 0.49, H * 0.3],
+        [W * 0.4, H * 0.65],
+        [W * 0.2, H * 0.92],
+        [0.03, H],
+      ],
+      6,
+    ),
+    48,
+  );
+  return (
+    <group>
+      <C p={[0, H + 0.3, 0]} r={0.004} h={0.6} m={{ kind: "metal", color: "#222222" }} seg={6} />
+      <G geo={dome} m={shade} double />
+      <S p={[0, H * 0.3, 0]} r={0.05} m={{ kind: "glass", color: "#fff1c4" }} glow />
+    </group>
+  );
+}
+
+/**
+ * A real, photo-scanned model (Poly Haven, CC0), meshopt-compressed with WebP textures. It is
+ * fetched only when first placed, cached for every copy, then fitted to the item's size so it can
+ * still be resized. Until it arrives a soft placeholder of the right size stands in.
+ */
+function Scan({ it, model, yaw = 0 }: { it: Item; model: string; yaw?: number }) {
+  const { scene } = useGLTF(`/models/${model}.glb`, false, true);
+  const { obj, fit } = useMemo(() => {
+    const obj = scene.clone(true);
+    obj.rotation.y = yaw;
+    obj.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(obj);
+    const size = box.getSize(new THREE.Vector3());
+    const centre = box.getCenter(new THREE.Vector3());
+    obj.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (mesh.isMesh) {
+        mesh.castShadow = true;
+        mesh.receiveShadow = true;
+        const mat = mesh.material as THREE.MeshStandardMaterial;
+        if (mat && "envMapIntensity" in mat) mat.envMapIntensity = 1;
+      }
+    });
+    return { obj, fit: { size, centre } };
+  }, [scene, yaw]);
+  const sx = it.w / Math.max(0.001, fit.size.x);
+  const sy = it.h / Math.max(0.001, fit.size.y);
+  const sz = it.d / Math.max(0.001, fit.size.z);
+  return (
+    <group scale={[sx, sy, sz]}>
+      <primitive object={obj} position={[-fit.centre.x, -fit.centre.y + fit.size.y / 2, -fit.centre.z]} />
+    </group>
+  );
+}
+
+function ScanPlaceholder({ it }: { it: Item }) {
+  return (
+    <mesh position={[0, it.h / 2, 0]}>
+      <boxGeometry args={[it.w, it.h, it.d]} />
+      <meshStandardMaterial color="#d9cfc2" transparent opacity={0.35} depthWrite={false} />
+    </mesh>
+  );
+}
+
+export function preloadScan(model: string) {
+  useGLTF.preload(`/models/${model}.glb`, false, true);
+}
+
 export function ItemModel({ it }: { it: Item }) {
+  const def = furnitureById(it.defId);
+  if (def?.model)
+    return (
+      <Suspense fallback={<ScanPlaceholder it={it} />}>
+        <Scan it={it} model={def.model} yaw={def.modelRot} />
+      </Suspense>
+    );
   switch (it.defId) {
+    case "cloudsofa":
+      return <CloudSofa it={it} />;
+    case "bouclechair":
+      return <BoucleChair it={it} />;
+    case "canechair":
+      return <CaneChair it={it} />;
+    case "travertine":
+      return <Travertine it={it} />;
+    case "fluted":
+      return <Fluted it={it} />;
+    case "archmirror":
+      return <ArchMirror it={it} />;
+    case "wavymirror":
+      return <WavyMirror it={it} />;
+    case "mushroomlamp":
+      return <MushroomLamp it={it} />;
+    case "arclamp":
+      return <ArcLamp it={it} />;
+    case "rattanpendant":
+      return <RattanPendant it={it} />;
     case "cutout":
       return <Cutout it={it} />;
     case "poster":
