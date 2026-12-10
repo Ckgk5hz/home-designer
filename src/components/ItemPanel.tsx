@@ -8,6 +8,8 @@ import { fromDisplay, toDisplay } from "@/lib/units";
 import type { Item } from "@/lib/types";
 import { useImageUrl } from "@/lib/imageStore";
 import FindPicker from "./FindPicker";
+import { clearances, fitIssues, frontDir, gapLevel, onFloor, throughDoors } from "@/lib/fit";
+import { formatLength } from "@/lib/units";
 
 function PictureSection({ item }: { item: Item }) {
   const url = useImageUrl(item.imageId);
@@ -16,7 +18,12 @@ function PictureSection({ item }: { item: Item }) {
   const label = item.defId === "cutout" ? "Furniture cutout" : item.defId === "poster" ? "Framed poster" : item.defId === "decal" ? "Wall decal" : "Rug from photo";
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex h-40 items-center justify-center overflow-hidden rounded-xl" style={{ background: "repeating-conic-gradient(#ece8e1 0% 25%, #ffffff 0% 50%) 50% / 14px 14px" }}>
+      <div
+        className="flex h-40 items-center justify-center overflow-hidden rounded-xl"
+        style={{
+          background: "repeating-conic-gradient(#ece8e1 0% 25%, #ffffff 0% 50%) 50% / 14px 14px",
+        }}
+      >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {url && <img src={url} alt={item.name} className="max-h-full max-w-full object-contain" />}
       </div>
@@ -32,7 +39,11 @@ function PictureSection({ item }: { item: Item }) {
           type="number"
           value={item.price ?? ""}
           placeholder="Add a price for the shopping list"
-          onChange={(e) => update(item.id, { price: e.target.value ? parseFloat(e.target.value) : undefined })}
+          onChange={(e) =>
+            update(item.id, {
+              price: e.target.value ? parseFloat(e.target.value) : undefined,
+            })
+          }
           className="rounded-lg border border-stone-200 bg-white px-2 py-1.5 text-sm text-stone-800 outline-none focus:border-orange-400"
         />
       </label>
@@ -49,16 +60,24 @@ function PictureSection({ item }: { item: Item }) {
             <button
               key={c}
               aria-label={c}
-              onClick={() => update(item.id, { parts: { ...item.parts, frame: { kind: c === "#b8913a" ? "brass" : c === "#ffffff" || c === "#111111" ? "lacquer" : "wood", color: c } } })}
+              onClick={() =>
+                update(item.id, {
+                  parts: {
+                    ...item.parts,
+                    frame: {
+                      kind: c === "#b8913a" ? "brass" : c === "#ffffff" || c === "#111111" ? "lacquer" : "wood",
+                      color: c,
+                    },
+                  },
+                })
+              }
               className={`h-7 w-7 rounded-full border shadow-sm ${item.parts.frame.color === c ? "ring-2 ring-orange-400 ring-offset-2" : "border-black/10"}`}
               style={{ background: c }}
             />
           ))}
         </div>
       )}
-      {finds.length > 0 && item.defId !== "photorug" && (
-        <p className="text-[11px] text-stone-400">Tip: the same find can also be placed as a poster, decal or rug from My finds.</p>
-      )}
+      {finds.length > 0 && item.defId !== "photorug" && <p className="text-[11px] text-stone-400">Tip: the same find can also be placed as a poster, decal or rug from My finds.</p>}
     </div>
   );
 }
@@ -118,6 +137,68 @@ function ProductCard({ item }: { item: Item }) {
   );
 }
 
+const DIR_NAME = { n: "Behind", s: "In front", w: "Left", e: "Right" } as const;
+const CHIP = {
+  bad: "bg-red-50 text-red-700",
+  tight: "bg-amber-50 text-amber-700",
+  ok: "bg-emerald-50 text-emerald-700",
+  neutral: "bg-stone-100 text-stone-600",
+} as const;
+
+/** Will it fit? Delivery through the doors, the space around it, and anything it clashes with. */
+function FitSection({ item }: { item: Item }) {
+  const rooms = useStore((s) => s.rooms);
+  const items = useStore((s) => s.items);
+  const unit = useStore((s) => s.unit);
+  const doors = throughDoors(item, rooms);
+  const mine = fitIssues(items, rooms).filter((i) => i.itemIds.includes(item.id));
+  // Name directions relative to the piece's front, so "in front" means where you'd sit or walk.
+  const order = ["s", "w", "n", "e"] as const;
+  const turns = order.indexOf(frontDir(item.rot));
+  const rel = (dir: "n" | "s" | "e" | "w") => DIR_NAME[order[(order.indexOf(dir) - turns + 4) % 4]];
+  const gaps = clearances(item, items, rooms);
+  const front = gaps.find((g) => g.front);
+  const level = front ? gapLevel(front) : "ok";
+  const otherName = front?.otherId ? items.find((o) => o.id === front.otherId)?.name : undefined;
+  return (
+    <div className="flex flex-col gap-1.5 rounded-xl border border-stone-200 p-3 text-sm">
+      <span className="text-xs font-semibold uppercase tracking-wide text-stone-500">Will it fit?</span>
+      {doors && (
+        <p className={doors.fits ? "text-emerald-700" : "text-red-700"}>
+          {doors.fits
+            ? `✓ Gets through your narrowest door (${formatLength(doors.doorWidth, unit)} wide)`
+            : `✕ Too big for your narrowest door: ${formatLength(doors.thinnest, unit)} at its thinnest, the door is ${formatLength(doors.doorWidth, unit)}`}
+        </p>
+      )}
+      {mine.map((i, k) => (
+        <p key={k} className="text-red-700">
+          ✕ {i.text}
+        </p>
+      ))}
+      {front && level !== "ok" && (
+        <p className={level === "bad" ? "text-red-700" : "text-amber-700"}>
+          {level === "bad" ? "✕" : "!"} {formatLength(front.dist, unit)} in front to the {otherName ?? "wall"}:{" "}
+          {front.ideal[1] !== Infinity ? "14–18″ is ideal for reaching a coffee table" : "30″ is comfortable to walk past"}
+        </p>
+      )}
+      {front && level === "ok" && (
+        <p className="text-emerald-700">
+          ✓ {formatLength(front.dist, unit)} clear in front{otherName ? ` to the ${otherName}` : ""}
+        </p>
+      )}
+      {gaps.length > 0 && (
+        <div className="mt-1 flex flex-wrap gap-1.5">
+          {gaps.map((g) => (
+            <span key={g.dir} className={`rounded-full px-2 py-0.5 text-xs ${CHIP[gapLevel(g)]}`}>
+              {rel(g.dir)} {formatLength(g.dist, unit)}
+            </span>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function ItemPanel({ item }: { item: Item }) {
   const [tab, setTab] = useState<"style" | "size">("style");
   const update = useStore((s) => s.updateItem);
@@ -151,15 +232,13 @@ export default function ItemPanel({ item }: { item: Item }) {
 
       {def?.product && <ProductCard item={item} />}
 
+      {onFloor(item) && <FitSection item={item} />}
+
       <TogetherSection targetId={item.id} />
 
       <div className="grid grid-cols-2 gap-1 rounded-lg bg-stone-100 p-1">
         {(["style", "size"] as const).map((t) => (
-          <button
-            key={t}
-            onClick={() => setTab(t)}
-            className={`rounded-md px-2 py-1.5 text-sm ${tab === t ? "bg-white font-semibold shadow-sm" : "text-stone-500"}`}
-          >
+          <button key={t} onClick={() => setTab(t)} className={`rounded-md px-2 py-1.5 text-sm ${tab === t ? "bg-white font-semibold shadow-sm" : "text-stone-500"}`}>
             {t === "style" ? "Colours & materials" : "Size & position"}
           </button>
         ))}
@@ -185,7 +264,12 @@ export default function ItemPanel({ item }: { item: Item }) {
                         {materialChoices(mat.kind).map((k) => (
                           <button
                             key={k}
-                            onClick={() => setPart(item.id, name, { kind: k, color: MAT_SWATCHES[k].includes(mat.color) ? mat.color : MAT_SWATCHES[k][2] ?? MAT_SWATCHES[k][0] })}
+                            onClick={() =>
+                              setPart(item.id, name, {
+                                kind: k,
+                                color: MAT_SWATCHES[k].includes(mat.color) ? mat.color : (MAT_SWATCHES[k][2] ?? MAT_SWATCHES[k][0]),
+                              })
+                            }
                             className={`rounded-full border px-2.5 py-1 text-xs ${mat.kind === k ? "border-orange-400 bg-orange-50 font-semibold" : "border-stone-200 bg-white text-stone-600"}`}
                           >
                             {MAT_LABEL[k]}
@@ -224,7 +308,11 @@ export default function ItemPanel({ item }: { item: Item }) {
                               max={2}
                               step={0.05}
                               value={mat.imageScale ?? 0.5}
-                              onChange={(e) => setPart(item.id, name, { imageScale: parseFloat(e.target.value) })}
+                              onChange={(e) =>
+                                setPart(item.id, name, {
+                                  imageScale: parseFloat(e.target.value),
+                                })
+                              }
                               className="flex-1 accent-orange-500"
                             />
                           </label>
@@ -240,22 +328,18 @@ export default function ItemPanel({ item }: { item: Item }) {
       ) : (
         <div className="flex flex-col gap-4">
           <div className="grid grid-cols-3 gap-2">
-            <Num label="Width" value={item.w} onChange={(w) => update(item.id, item.imageId ? (item.defId === "photorug" ? { w, d: (item.d * w) / item.w } : { w, h: (item.h * w) / item.w }) : { w })} />
+            <Num
+              label="Width"
+              value={item.w}
+              onChange={(w) => update(item.id, item.imageId ? (item.defId === "photorug" ? { w, d: (item.d * w) / item.w } : { w, h: (item.h * w) / item.w }) : { w })}
+            />
             <Num label="Depth" value={item.d} onChange={(d) => update(item.id, item.defId === "photorug" ? { d, w: (item.w * d) / item.d } : { d })} />
             <Num label="Height" value={item.h} onChange={(h) => update(item.id, item.imageId && item.defId !== "photorug" ? { h, w: (item.w * h) / item.h } : { h })} />
           </div>
           {def && def.mount !== "floor" && <Num label="Height above floor" value={item.elevation} onChange={(elevation) => update(item.id, { elevation })} />}
           <div className="flex flex-col gap-2">
             <span className="text-xs text-stone-500">Rotation · {Math.round(item.rot)}°</span>
-            <input
-              type="range"
-              min={0}
-              max={359}
-              step={1}
-              value={item.rot}
-              onChange={(e) => update(item.id, { rot: parseFloat(e.target.value) })}
-              className="accent-orange-500"
-            />
+            <input type="range" min={0} max={359} step={1} value={item.rot} onChange={(e) => update(item.id, { rot: parseFloat(e.target.value) })} className="accent-orange-500" />
             <div className="grid grid-cols-4 gap-1">
               {[-90, -15, 15, 90].map((d) => (
                 <button key={d} onClick={() => rotate(item.id, d)} className="rounded-md border border-stone-200 bg-white py-1 text-xs hover:border-orange-300">
@@ -265,10 +349,7 @@ export default function ItemPanel({ item }: { item: Item }) {
             </div>
           </div>
           {def && !item.imageId && (
-            <button
-              onClick={() => update(item.id, { w: def.w, d: def.d, h: def.h })}
-              className="self-start text-xs text-orange-600 hover:underline"
-            >
+            <button onClick={() => update(item.id, { w: def.w, d: def.d, h: def.h })} className="self-start text-xs text-orange-600 hover:underline">
               Reset to standard size
             </button>
           )}

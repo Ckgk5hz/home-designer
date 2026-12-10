@@ -74,6 +74,15 @@ A web app for designing a home together: drag in rooms, style them, bring in rea
 - Real plants: monstera, bushy and spiky-leaved kinds with individual leaves and stems, merged into two draw calls each
 - Long-grain wood texture generated in the browser
 
+## Will it fit?
+
+Checks you'd find in RoomSketcher, Planner 5D and the IKEA planner:
+
+- **Live clearances**: select a piece and dimension lines show the clear space to the nearest wall or piece on every side, updating while you drag. The front is judged: green for a comfortable 30″ walkway, amber when tight, red under 18″. Sofas and chairs are judged against 14–18″ to a coffee table instead
+- **Tape measure** (📏 or M): drag anywhere on the plan to measure; hold Shift for a straight line, Esc to clear
+- **Fit check**: flags pieces that run into each other, block a door's swing or go through a wall, with the pieces outlined in red. Chairs tucked under tables and lamps leaning over sofas don't count
+- **Gets through the door?**: each piece says whether it can be carried through your narrowest door, on its side if needed
+
 ## Real products, like the IKEA planner
 
 - **IKEA tab**: 22 real IKEA products (KIVIK, FRIHETEN, STRANDMON, POÄNG, EKENÄSET, LACK, HEMNES, BILLY, KALLAX, MALM, PAX, MICKE, MARKUS, LISABO, HEKTAR, FADO, LOHALS and more) with their real names, colours, measurements and prices, and a link to the exact product page. Each is built in 3D at its true size and colour, with dedicated models for the iconic designs (wing chair, bentwood POÄNG, cube KALLAX, flat-panel MALM, MICKE desk, HEKTAR dome lamp, FADO globe)
