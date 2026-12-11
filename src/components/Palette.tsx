@@ -9,6 +9,7 @@ import FindsPanel from "./FindsPanel";
 import { useUI } from "@/lib/ui";
 import { IKEA_PRODUCTS } from "@/lib/ikeaCatalog";
 import { placeBest } from "@/lib/placeBest";
+import { asset } from "@/lib/asset";
 
 export default function Palette() {
   const [tab, setTab] = useState<"rooms" | "furniture" | "finds">("furniture");
@@ -105,7 +106,7 @@ function FurniturePalette() {
             }}
             onClick={() => addToRoom(f.id)}
             // Warm the browser cache for scanned models, so they appear at once when placed.
-            onPointerEnter={() => f.model && fetch(`/models/${f.model}.glb`, { priority: "low" } as RequestInit).catch(() => {})}
+            onPointerEnter={() => f.model && fetch(asset(`/models/${f.model}.glb`), { priority: "low" } as RequestInit).catch(() => {})}
             className="group relative flex cursor-grab flex-col items-start gap-1 rounded-xl border border-stone-200 bg-white p-2 text-left shadow-sm transition hover:-translate-y-0.5 hover:border-orange-300 hover:shadow-md"
           >
             <span
@@ -113,7 +114,7 @@ function FurniturePalette() {
               style={{ background: "#f7f3ed" }}
             >
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={`/thumbs/${f.id}.webp`} alt="" loading="lazy" decoding="async" draggable={false} className="h-full w-full object-contain mix-blend-multiply transition group-hover:scale-105" />
+              <img src={asset(`/thumbs/${f.id}.webp`)} alt="" loading="lazy" decoding="async" draggable={false} className="h-full w-full object-contain mix-blend-multiply transition group-hover:scale-105" />
               {f.tag && (
                 <span
                   className={`absolute left-1 top-1 rounded-full px-1.5 py-px text-[9px] font-semibold ${

@@ -111,6 +111,10 @@ Checks you'd find in RoomSketcher, Planner 5D and the IKEA planner:
 - If the graphics card resets, the view says so and recovers; if 3D fails, the 2D plan keeps working
 - App icon, home-screen manifest, social share image, loading, error and not-found pages, and security headers
 
+## Live on GitHub Pages
+
+Every merge to main publishes a static copy to **https://ckgk5hz.github.io/home-designer/**. Everything works there except reading shop pages, which needs a server: pasted links are read from the link itself, and IKEA links still match the catalogue exactly.
+
 ## Run it
 
 ```bash
