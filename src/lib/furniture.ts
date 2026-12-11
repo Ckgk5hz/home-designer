@@ -1,4 +1,5 @@
 import { PRODUCTS } from "./products";
+import { IKEA_PRODUCTS } from "./ikeaCatalog";
 import type { MatKind, Mount, PartMaterial } from "./types";
 
 export type Category = "IKEA" | "Trending" | "Living" | "Indian" | "Bedroom" | "Dining" | "Kitchen" | "Bath" | "Lighting" | "Decor";
@@ -34,6 +35,8 @@ export interface FurnitureDef {
   swatch?: string;
   /** What to search for in shops, when it differs from the name. */
   search?: string;
+  /** Picture to show for a piece that has none of its own, by catalogue id. */
+  thumb?: string;
 }
 
 /** A photo-scanned model from Poly Haven (CC0): real geometry and real photographed textures. */
@@ -162,11 +165,50 @@ export const FURNITURE: FurnitureDef[] = [
   { id: "photorug", name: "Rug from photo", category: "Decor", icon: "🟫", w: 2.0, d: 1.4, h: 0.01, mount: "floor", hidden: true, parts: {} },
 ];
 
+/**
+ * The full IKEA catalogue, one piece per product and size. They're browsed in the IKEA catalogue
+ * rather than the side palette, so they're hidden there.
+ */
+const baseParts = (base: string, thumb: string) => (FURNITURE.find((f) => f.id === base) ?? FURNITURE.find((f) => f.id === thumb))?.parts ?? { body: m("wood", "#c49a6c") };
+for (const p of IKEA_PRODUCTS) {
+  const parts: Record<string, PartMaterial> = JSON.parse(JSON.stringify(baseParts(p.base, p.thumb)));
+  const first = Object.keys(parts)[0];
+  if (first) parts[first] = { ...parts[first], color: p.variants[0].hex };
+  const v = p.variants[0];
+  FURNITURE.push({
+    id: p.id,
+    name: p.name,
+    category: "IKEA",
+    icon: "🛋️",
+    w: p.size[0],
+    d: p.size[1],
+    h: p.size[2],
+    mount: p.mount,
+    againstWall: p.againstWall,
+    elevation: p.mount === "wall" ? 1.2 : undefined,
+    parts,
+    hidden: true,
+    tag: "IKEA",
+    base: p.base,
+    thumb: p.thumb,
+    product: {
+      store: "IKEA",
+      url: v.url,
+      price: p.price,
+      colour: v.colour,
+      checked: "Dec 2026",
+      note: p.exact.every(Boolean) ? undefined : "Some measurements are typical for this kind of piece: IKEA's listing doesn't give them",
+      size: p.size.map((x) => Math.round((x / 0.0254) * 8) / 8) as [number, number, number],
+    },
+  });
+}
+
 export const CATALOG = FURNITURE.filter((f) => !f.hidden);
 
 export const CATEGORIES: Category[] = ["IKEA", "Trending", "Living", "Indian", "Bedroom", "Dining", "Kitchen", "Bath", "Lighting", "Decor"];
 
-export const furnitureById = (id: string) => FURNITURE.find((f) => f.id === id);
+const BY_ID = new Map(FURNITURE.map((f) => [f.id, f]));
+export const furnitureById = (id: string) => BY_ID.get(id);
 
 export const MAT_LABEL: Record<MatKind, string> = {
   fabric: "Fabric",

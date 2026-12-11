@@ -74,6 +74,11 @@ A web app for designing a home together: drag in rooms, style them, bring in rea
 - Real plants: monstera, bushy and spiky-leaved kinds with individual leaves and stems, merged into two draw calls each
 - Long-grain wood texture generated in the browser
 
+## IKEA catalogue and "Check any furniture"
+
+- **IKEA catalogue** (header button): 284 real IKEA products in 583 colours across 14 departments, with names, sizes and US prices from ikea.com. You can search, sort and filter by price. **Add to room** drops the piece in the best free spot; **Will it fit?** checks it first.
+- **Check any furniture** (header button): paste any link (IKEA, Amazon, Wayfair, Temu, a Pinterest pin) or upload a photo. It works out what the piece is, its size and colour, checks the door into the room, finds the best free spot and shows it on a mini plan before you place it.
+
 ## Will it fit?
 
 Checks you'd find in RoomSketcher, Planner 5D and the IKEA planner:

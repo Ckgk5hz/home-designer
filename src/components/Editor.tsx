@@ -10,6 +10,9 @@ import { SharedLinkBanner } from "./ShareDialog";
 import ErrorBoundary from "./ErrorBoundary";
 import Inspector from "./Inspector";
 import PlanView from "./PlanView";
+import IkeaCatalog from "./IkeaCatalog";
+import FurnitureChecker from "./FurnitureChecker";
+import { useUI } from "@/lib/ui";
 
 const load3D = () => import("./View3D");
 const View3D = dynamic(load3D, { ssr: false, loading: () => <Loading /> });
@@ -230,6 +233,18 @@ export default function Editor() {
           <span className="whitespace-nowrap font-semibold text-stone-800">Home Designer</span>
         </div>
         <Toggle value={view} options={[["2d", "2D plan"], ["3d", "3D"], ["walk", "Walk"]]} onChange={setView} />
+        <button
+          onClick={() => useUI.getState().openCatalogue(true)}
+          className="flex items-center gap-1.5 whitespace-nowrap rounded-lg bg-[#0058a3] px-3 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-[#004f93]"
+        >
+          <span className="rounded bg-[#ffdb00] px-1 text-[10px] font-black text-[#0058a3]">IKEA</span> Catalogue
+        </button>
+        <button
+          onClick={() => useUI.getState().openChecker({})}
+          className="whitespace-nowrap rounded-lg bg-orange-500 px-3 py-1.5 text-sm font-semibold text-white shadow-sm hover:bg-orange-600"
+        >
+          🔎 Check any furniture
+        </button>
         <div className="ml-auto flex items-center gap-2">
           <PeopleSwitcher />
           <button onClick={() => setPanel("shop")} className="whitespace-nowrap rounded-lg px-3 py-1.5 text-sm text-stone-700 hover:bg-stone-100">
@@ -258,6 +273,8 @@ export default function Editor() {
         <Inspector />
       </div>
       {panel === "shop" && <ShoppingList onClose={() => setPanel(null)} />}
+      <IkeaCatalog />
+      <FurnitureChecker />
       {panel === "share" && <ShareDialog onClose={() => setPanel(null)} />}
     </div>
   );

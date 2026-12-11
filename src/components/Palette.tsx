@@ -6,6 +6,9 @@ import { CATALOG, CATEGORIES, type Category } from "@/lib/furniture";
 import { useStore } from "@/lib/store";
 import { formatLength } from "@/lib/units";
 import FindsPanel from "./FindsPanel";
+import { useUI } from "@/lib/ui";
+import { IKEA_PRODUCTS } from "@/lib/ikeaCatalog";
+import { placeBest } from "@/lib/placeBest";
 
 export default function Palette() {
   const [tab, setTab] = useState<"rooms" | "furniture" | "finds">("furniture");
@@ -52,11 +55,27 @@ function FurniturePalette() {
       (selItem ? rooms.find((r) => selItem.x >= r.x && selItem.x <= r.x + r.w && selItem.y >= r.y && selItem.y <= r.y + r.d) : undefined) ??
       [...rooms].sort((a, b) => b.w * b.d - a.w * a.d)[0];
     if (!room) return;
-    addItem(defId, room.x + room.w / 2, room.y + room.d / 2);
+    // Put it in the free spot with the most room around it; if there's none, in the middle to move by hand.
+    const def = CATALOG.find((f) => f.id === defId);
+    const placed = def ? placeBest({ defId, w: def.w, d: def.d, h: def.h, name: def.name, price: def.product?.price, sourceUrl: def.product?.url }, room) : { id: null };
+    if (!placed.id) addItem(defId, room.x + room.w / 2, room.y + room.d / 2);
   };
 
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-3 p-3">
+      <div className="grid grid-cols-2 gap-1.5">
+        <button
+          onClick={() => useUI.getState().openCatalogue(true)}
+          className="flex flex-col items-start rounded-lg bg-[#0058a3] px-2.5 py-2 text-left text-white hover:bg-[#004f93]"
+        >
+          <span className="rounded bg-[#ffdb00] px-1 text-[10px] font-black text-[#0058a3]">IKEA</span>
+          <span className="mt-1 text-xs font-semibold leading-tight">All {IKEA_PRODUCTS.length} products</span>
+        </button>
+        <button onClick={() => useUI.getState().openChecker({})} className="flex flex-col items-start rounded-lg bg-orange-500 px-2.5 py-2 text-left text-white hover:bg-orange-600">
+          <span className="text-sm leading-none">🔎</span>
+          <span className="mt-1 text-xs font-semibold leading-tight">Check any furniture</span>
+        </button>
+      </div>
       <input
         value={q}
         onChange={(e) => setQ(e.target.value)}
