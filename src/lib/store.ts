@@ -65,6 +65,8 @@ interface State {
   updateOpening: (roomId: string, openingId: string, patch: Partial<Opening>) => void;
   deleteOpening: (roomId: string, openingId: string) => void;
   addItem: (defId: string, x: number, y: number) => string | null;
+  /** Adds a piece exactly where and how it's given (already checked for fit), and selects it. */
+  addPiece: (defId: string, patch: Partial<Item> & { x: number; y: number }) => string | null;
   moveItem: (id: string, x: number, y: number) => void;
   updateItem: (id: string, patch: Partial<Item>) => void;
   setPart: (id: string, part: string, mat: Partial<PartMaterial>) => void;
@@ -157,8 +159,8 @@ export function sampleItems(rooms: Room[]): Item[] {
   add("rug", living.x + 2.6, living.y + 2.6);
   add("cloudsofa", living.x + 2.6, living.y + living.d - 0.55);
   add("travertine", living.x + 2.6, living.y + 2.3);
-  add("bouclechair", living.x + 0.7, living.y + 3.3, 45);
-  add("fluted", living.x + 1.05, living.y + living.d - 0.35);
+  add("bouclechair", living.x + 0.66, living.y + 3.2, 45);
+  add("fluted", living.x + 1.15, living.y + living.d - 0.32);
   add("arclamp", living.x + 4.15, living.y + living.d - 0.75, 90);
   add("jhoola", living.x + 1.0, living.y + 0.9);
   add("tvunit", living.x + 4.6, living.y + 1.3);
@@ -342,6 +344,13 @@ export const useStore = create<State>()(
         const it = newItemFromDef(def, uid(), x, y);
         const p = placeItem(it, get().rooms);
         const item = { ...it, x: p.x, y: p.y, rot: p.rot };
+        set({ items: [...get().items, item], selection: { kind: "item", itemId: item.id } });
+        return item.id;
+      },
+      addPiece: (defId, patch) => {
+        const def = furnitureById(defId);
+        if (!def) return null;
+        const item = { ...newItemFromDef(def, uid(), patch.x, patch.y), ...patch };
         set({ items: [...get().items, item], selection: { kind: "item", itemId: item.id } });
         return item.id;
       },

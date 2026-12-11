@@ -36,13 +36,17 @@ export function onFloor(it: Item) {
 
 const TABLEISH = /table|desk|micke|lisabo-table|console|island|counter|dining/i;
 const SEATISH = /chair|stool|markus|bench|ottoman|pouf/i;
+const LOUNGE = /armchair|wing|strandmon|poang|poäng|ekenaset|ekenäset|sofa|lounge|recliner|swivel chair|accent|boucle|bouclé|cane/i;
+const LOW_TABLE = /coffee|travertine|lack|side table|nesting|tray|fluted/i;
 const SMALL = /lamp|vase|plant|candle|diya|lantern|book|bowl|tray|basket|clock|fado|hektar/i;
 
 /** Chairs tuck under tables and desks, and small decor sits on top of things: neither is a clash. */
 function allowedOverlap(a: Item, b: Item) {
   const ka = `${kindOf(a)} ${a.name}`;
   const kb = `${kindOf(b)} ${b.name}`;
-  if ((TABLEISH.test(ka) && SEATISH.test(kb)) || (TABLEISH.test(kb) && SEATISH.test(ka))) return true;
+  // Dining and desk chairs tuck under their table; armchairs and coffee tables don't.
+  const tucks = (seat: string, table: string) => SEATISH.test(seat) && !LOUNGE.test(seat) && TABLEISH.test(table) && !LOW_TABLE.test(table);
+  if (tucks(ka, kb) || tucks(kb, ka)) return true;
   // Floor lamps lean over sofas and chairs: an arc lamp is meant to.
   if (/lamp/i.test(ka) || /lamp/i.test(kb)) return true;
   const area = (it: Item) => it.w * it.d;
@@ -275,8 +279,25 @@ export function clearances(it: Item, items: Item[], rooms: Room[]): Gap[] {
  * Whether a piece can be carried through the narrowest door in the home, on its side if needed.
  * Returns null when the home has no doors.
  */
-export function throughDoors(it: Pick<Item, "w" | "d" | "h">, rooms: Room[]) {
-  const doors = rooms.flatMap((r) => r.openings.filter((o) => o.kind === "door" || o.kind === "opening"));
+export function throughDoors(it: Pick<Item, "w" | "d" | "h">, rooms: Room[], into?: Room) {
+  // Into one room: its widest way in, counting doors drawn on either side of a shared wall.
+  const own = (r: Room) => r.openings.filter((o) => o.kind === "door" || o.kind === "opening");
+  let doors = rooms.flatMap(own);
+  if (into) {
+    // A neighbour's door counts when its middle sits on this room's outline.
+    const onOutline = (r: Room, o: Room["openings"][number]) => {
+      const mid = wallStart(r, o.wall) + o.offset + o.width / 2;
+      const line = wallLine(r, o.wall);
+      const [x, y] = o.wall === "n" || o.wall === "s" ? [mid, line] : [line, mid];
+      const e = 0.03;
+      const insideX = x >= into.x - e && x <= into.x + into.w + e;
+      const insideY = y >= into.y - e && y <= into.y + into.d + e;
+      return insideX && insideY && (Math.abs(x - into.x) < e || Math.abs(x - into.x - into.w) < e || Math.abs(y - into.y) < e || Math.abs(y - into.y - into.d) < e);
+    };
+    const ways = [...own(into), ...rooms.filter((r) => r.id !== into.id).flatMap((r) => own(r).filter((o) => onOutline(r, o)))];
+    const widest = ways.sort((a, b) => b.width - a.width)[0];
+    if (widest) doors = [widest];
+  }
   if (!doors.length) return null;
   const narrowest = doors.reduce((m, o) => (o.width < m.width ? o : m));
   const doorH = Math.min(narrowest.height, WALL_HEIGHT);
@@ -293,3 +314,84 @@ export function gapLevel(g: Gap): "ok" | "tight" | "bad" | "neutral" {
   if (hi !== Infinity) return g.dist < lo - 0.1 ? "bad" : g.dist < lo || g.dist > hi + 0.15 ? "tight" : "ok";
   return g.dist < SQUEEZE ? "bad" : g.dist < lo ? "tight" : "ok";
 }
+
+export interface Spot {
+  x: number;
+  y: number;
+  rot: number;
+  /** Clear space in front of it there. */
+  front: number;
+  /** Which wall it stands against, if any. */
+  wall: WallSide | null;
+}
+
+export type SpotResult = { ok: true; spot: Spot } | { ok: false; reason: string };
+
+const SIDE_NAMES: Record<WallSide, string> = { n: "top", s: "bottom", w: "left", e: "right" };
+export const wallName = (w: WallSide) => SIDE_NAMES[w];
+const INWARD_N: Record<WallSide, number> = { n: 1, s: -1, w: 1, e: -1 };
+const ROT_WALL: Record<WallSide, number> = { n: 0, s: 180, w: 270, e: 90 };
+
+/**
+ * The best place for a piece in a room: inside the walls, clear of other furniture and door swings,
+ * with the most room in front of it. Pieces that belong against a wall are tried along every wall.
+ */
+export function findSpot(piece: Pick<Item, "defId" | "w" | "d" | "h" | "name">, room: Room, items: Item[], rooms: Room[], againstWall: boolean): SpotResult {
+  const inner = { x0: room.x + HALF_WALL, x1: room.x + room.w - HALF_WALL, y0: room.y + HALF_WALL, y1: room.y + room.d - HALF_WALL };
+  const iw = inner.x1 - inner.x0;
+  const id = inner.y1 - inner.y0;
+  const small = Math.min(piece.w, piece.d);
+  const big = Math.max(piece.w, piece.d);
+  if (small > Math.min(iw, id) + 0.001 || big > Math.max(iw, id) + 0.001)
+    return { ok: false, reason: `${room.name} is too small: it's ${fmt(iw)} × ${fmt(id)} inside, and this needs ${fmt(piece.w)} × ${fmt(piece.d)}` };
+
+  const others = items.filter((o) => onFloor(o) && roomAt(o.x, o.y, [room]));
+  const shapes = others.map((o) => ({ o, c: corners(o) }));
+  const swings = doorSwings(rooms).map((s) => s.poly);
+  const probe = (x: number, y: number, rot: number): Item => ({ id: "__probe", defId: piece.defId, name: piece.name, x, y, rot, w: piece.w, d: piece.d, h: piece.h, elevation: 0, parts: {} });
+
+  const fits = (it: Item) => {
+    const { hx, hy } = halfExtents(it.w, it.d, it.rot);
+    if (it.x - hx < inner.x0 - 0.005 || it.x + hx > inner.x1 + 0.005 || it.y - hy < inner.y0 - 0.005 || it.y + hy > inner.y1 + 0.005) return false;
+    const c = corners(it);
+    for (const s of shapes) if (!allowedOverlap(it, s.o) && penetration(c, s.c) > 0.01) return false;
+    for (const sw of swings) if (penetration(c, sw) > 0.01) return false;
+    return true;
+  };
+
+  const candidates: { it: Item; wall: WallSide | null }[] = [];
+  const step = 0.1;
+  if (againstWall) {
+    for (const side of ["n", "s", "w", "e"] as WallSide[]) {
+      const horizontal = side === "n" || side === "s";
+      const a0 = (horizontal ? inner.x0 : inner.y0) + piece.w / 2;
+      const a1 = (horizontal ? inner.x1 : inner.y1) - piece.w / 2;
+      const normal = wallLine(room, side) + INWARD_N[side] * (HALF_WALL + piece.d / 2 + 0.01);
+      for (let a = a0; a <= a1 + 0.001; a += step) candidates.push({ it: horizontal ? probe(a, normal, ROT_WALL[side]) : probe(normal, a, ROT_WALL[side]), wall: side });
+    }
+  } else {
+    for (const rot of [0, 90, 180, 270])
+      for (let x = inner.x0; x <= inner.x1; x += step) for (let y = inner.y0; y <= inner.y1; y += step) candidates.push({ it: probe(x, y, rot), wall: null });
+  }
+
+  const cx = room.x + room.w / 2;
+  const cy = room.y + room.d / 2;
+  let best: { spot: Spot; score: number } | null = null;
+  for (const c of candidates) {
+    if (!fits(c.it)) continue;
+    const gaps = clearances(c.it, others, rooms);
+    const front = gaps.find((g) => g.front)?.dist ?? 0;
+    const sides = gaps.filter((g) => !g.front).map((g) => g.dist);
+    // Plenty of room in front matters most; then not being jammed in; free-standing pieces prefer the middle.
+    const score =
+      Math.min(front, 1.5) * 2 + Math.min(...sides.map((d) => Math.min(d, 0.6)), 0.6) * 0.5 - (c.wall ? 0 : Math.hypot(c.it.x - cx, c.it.y - cy) * 0.4) - (front < SQUEEZE ? 2 : 0);
+    if (!best || score > best.score) best = { score, spot: { x: c.it.x, y: c.it.y, rot: c.it.rot, front, wall: c.wall } };
+  }
+  if (!best) return { ok: false, reason: `No free spot in ${room.name}: furniture or a door swing is in the way everywhere it would go` };
+  return { ok: true, spot: best.spot };
+}
+
+const fmt = (m: number) => {
+  const inches = Math.round(m / 0.0254);
+  return `${Math.floor(inches / 12)}′${inches % 12 ? `${inches % 12}″` : ""}`;
+};

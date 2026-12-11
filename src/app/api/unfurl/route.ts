@@ -52,14 +52,43 @@ const qv = (v: unknown) => {
   return `${n}${u === "CMT" || u === "CM" ? " cm" : u === "MMT" || u === "MM" ? " mm" : '"'}`;
 };
 
+/** The shop link a Pinterest pin points to, read from the pin page's data. */
+function pinTarget(html: string): string | null {
+  const candidates = [
+    meta(html, ["og:see_also", "pinterestapp:source"]),
+    ...[...html.matchAll(/"(?:link|tracked_link)"\s*:\s*"(https?:[^"]+)"/g)].map((m) => m[1].replace(/\\u002F/g, "/").replace(/\\\//g, "/")),
+  ];
+  return candidates.find((u) => !!u && !/pinterest\.|pinimg\.com|pin\.it/i.test(u)) ?? null;
+}
+
 /** Reads a product, pin or article link and returns its main image, title and price. */
 export async function GET(req: Request) {
   const url = new URL(req.url).searchParams.get("url");
   if (!url) return NextResponse.json({ error: "Missing url" }, { status: 400 });
+  const data = await read(url);
+  if ("error" in data) return NextResponse.json(data, { status: 422 });
+  // A Pinterest pin usually links to the shop that sells it: read that too, for the real size and price.
+  if (/pinterest\.|pin\.it/i.test(data.site ?? "") && data.pinTarget) {
+    const shop = await read(data.pinTarget);
+    if (!("error" in shop) && (shop.title || shop.text)) {
+      return NextResponse.json({
+        ...shop,
+        image: shop.image ?? data.image,
+        text: [shop.text, data.text].filter(Boolean).join(" · ").slice(0, 1600),
+        via: "pinterest",
+        productUrl: data.pinTarget,
+        pinTarget: undefined,
+      });
+    }
+  }
+  return NextResponse.json({ ...data, pinTarget: undefined, productUrl: data.pinTarget ?? undefined, via: /pinterest\./i.test(data.site ?? "") ? "pinterest" : undefined });
+}
+
+async function read(url: string) {
   try {
     const { res, body, url: final } = await safeFetch(url, 3_000_000, "text/html,application/xhtml+xml,image/*");
     const type = res.headers.get("content-type") ?? "";
-    if (type.startsWith("image/")) return NextResponse.json({ image: final.toString(), title: null, price: null, site: final.hostname });
+    if (type.startsWith("image/")) return { image: final.toString(), title: null, price: null, site: final.hostname, text: null, currency: null, pinTarget: null };
     const html = new TextDecoder().decode(body);
     let image = meta(html, ["og:image:secure_url", "og:image", "twitter:image", "twitter:image:src"]);
     if (!image) image = html.match(/<img[^>]+id=["']landingImage["'][^>]+src=["']([^"']+)/i)?.[1] ?? null;
@@ -74,15 +103,16 @@ export async function GET(req: Request) {
     const dims = [qv(ld?.width) && `W ${qv(ld?.width)}`, qv(ld?.depth) && `D ${qv(ld?.depth)}`, qv(ld?.height) && `H ${qv(ld?.height)}`].filter(Boolean).join(" x ");
     // Everything that might say what it is, how big and what colour, for the planner to read.
     const text = [title, typeof ld?.name === "string" ? ld.name : null, typeof ld?.color === "string" ? ld.color : null, dims || null, description].filter(Boolean).join(" · ").slice(0, 1200);
-    return NextResponse.json({
+    return {
+      pinTarget: /pinterest\.|pin\.it/i.test(final.hostname) ? pinTarget(html) : null,
       text: text ? decode(text) : null,
       image: image ? new URL(image, final).toString() : null,
       title: title ? decode(title).slice(0, 140) : null,
       price: price ? parseFloat(price.replace(/[^0-9.]/g, "")) || null : Number.isFinite(ldPrice) ? ldPrice : null,
       currency,
       site: final.hostname.replace(/^www\./, ""),
-    });
+    };
   } catch (e) {
-    return NextResponse.json({ error: (e as Error).message }, { status: 422 });
+    return { error: (e as Error).message };
   }
 }

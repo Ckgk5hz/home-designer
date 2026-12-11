@@ -213,9 +213,9 @@ export default function ItemPanel({ item }: { item: Item }) {
     <div className="flex flex-col gap-4">
       <div className="flex items-start gap-3">
         <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#f7f3ed] text-2xl">
-          {def && !def.hidden ? (
+          {def && (def.thumb || !def.hidden) ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={`/thumbs/${def.id}.webp`} alt="" className="h-full w-full object-contain mix-blend-multiply" />
+            <img src={`/thumbs/${def.thumb ?? def.id}.webp`} alt="" className="h-full w-full object-contain mix-blend-multiply" />
           ) : (
             (def?.icon ?? "🪑")
           )}
