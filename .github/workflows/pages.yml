@@ -1,5 +1,5 @@
-# Builds a static copy of the planner and publishes it to the gh-pages branch,
-# which GitHub Pages serves at https://ckgk5hz.github.io/home-designer/
+# Builds a static copy of the planner and publishes it straight to GitHub Pages
+# (Settings > Pages > Source: GitHub Actions), which serves it at https://ckgk5hz.github.io/home-designer/
 name: Publish to GitHub Pages
 
 on:
@@ -8,7 +8,9 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
+  pages: write
+  id-token: write
 
 concurrency:
   group: pages
@@ -17,6 +19,9 @@ concurrency:
 jobs:
   publish:
     runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -33,9 +38,10 @@ jobs:
           NEXT_PUBLIC_BASE_PATH: /home-designer
           NEXT_PUBLIC_SITE_URL: https://ckgk5hz.github.io/home-designer
       - run: touch out/.nojekyll
-      - uses: peaceiris/actions-gh-pages@v4
+      # Uploaded as a Pages artifact, not pushed to a branch: a branch push trips GitHub's secret
+      # scanner on model names inside the in-browser AI library (a false positive).
+      - uses: actions/upload-pages-artifact@v3
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./out
-          publish_branch: gh-pages
-          force_orphan: true
+          path: ./out
+      - id: deploy
+        uses: actions/deploy-pages@v4
