@@ -7,6 +7,7 @@ import { deleteImage, newImageId, putImage, useImageUrl } from "@/lib/imageStore
 import { useStore } from "@/lib/store";
 import { PLACEABLE_TYPES, dominantColour, guessType, parseSize } from "@/lib/productMatch";
 import type { Find, PlaceAs } from "@/lib/types";
+import { fetchImage, STATIC, unfurl } from "@/lib/asset";
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 const CHECKER = "repeating-conic-gradient(#ece8e1 0% 25%, #ffffff 0% 50%) 50% / 14px 14px";
@@ -51,12 +52,11 @@ async function addFromBlob(blob: Blob, meta: Partial<Find> = {}) {
 }
 
 async function addFromLink(link: string) {
-  const r = await fetch(`/api/unfurl?url=${encodeURIComponent(link)}`);
-  const info = await r.json();
-  if (!r.ok) throw new Error(info.error ?? "Couldn't read that link.");
+  const { ok, info } = await unfurl(link);
+  if (!ok) throw new Error(STATIC ? "The online version can't open shop pages. Save the product picture and upload it instead." : (info.error ?? "Couldn't read that link."));
   if (!info.image) throw new Error("No picture found on that page. Save the image and upload it instead.");
-  const img = await fetch(`/api/image?url=${encodeURIComponent(info.image)}`);
-  if (!img.ok) throw new Error((await img.text()) || "Couldn't download the picture.");
+  const img = await fetchImage(info.image);
+  if (!img?.ok) throw new Error((await img?.text()) || "Couldn't download the picture.");
   return addFromBlob(await img.blob(), { title: info.title ?? info.site, sourceUrl: link, site: info.site, price: info.price ?? undefined, text: info.text ?? undefined });
 }
 

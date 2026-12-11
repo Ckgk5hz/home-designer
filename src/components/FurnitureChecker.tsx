@@ -10,6 +10,7 @@ import { useUI } from "@/lib/ui";
 import { formatLength, fromDisplay, toDisplay } from "@/lib/units";
 import { corners, doorSwings, wallName } from "@/lib/fit";
 import type { Room } from "@/lib/types";
+import { asset, fetchImage, STATIC, unfurl } from "@/lib/asset";
 
 type Source = { title: string; site?: string; image?: string; url?: string; via?: string; note?: string; ikea?: IkeaProduct };
 
@@ -145,13 +146,12 @@ export default function FurnitureChecker() {
     }
     setBusy("Reading the page…");
     try {
-      const r = await fetch(`/api/unfurl?url=${encodeURIComponent(url)}`);
-      const info = await r.json();
-      if (!r.ok) {
+      const { ok, info } = await unfurl(url);
+      if (!ok) {
         // The shop wouldn't let us read the page: most product links still name the product, so read that.
         const words = linkWords(url);
         if (words) {
-          fromText(words, words, { site: hostOf(url), url, note: "Couldn't open the page, so this is read from the link itself: check the size" }, null);
+          fromText(words, words, { site: hostOf(url), url, note: `${STATIC ? "The online version can't open shop pages" : "Couldn't open the page"}, so this is read from the link itself: check the size` }, null);
           return;
         }
         throw new Error("Couldn't open that page");
@@ -159,7 +159,7 @@ export default function FurnitureChecker() {
       let colour: string | null = null;
       if (info.image) {
         setBusy("Looking at the picture…");
-        const img = await fetch(`/api/image?url=${encodeURIComponent(info.image)}`).catch(() => null);
+        const img = await fetchImage(info.image);
         if (img?.ok) colour = await dominantColour(await img.blob()).catch(() => null);
       }
       fromText(
@@ -309,7 +309,7 @@ export default function FurnitureChecker() {
                   style={{ background: spec.colour ? `color-mix(in srgb, ${spec.colour} 30%, #f7f3ed)` : undefined }}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={src?.image ?? `/thumbs/${src?.ikea?.thumb ?? furnitureById(spec.defId)?.thumb ?? spec.defId}.webp`} alt="" className="h-full w-full object-contain mix-blend-multiply" />
+                  <img src={src?.image ?? asset(`/thumbs/${src?.ikea?.thumb ?? furnitureById(spec.defId)?.thumb ?? spec.defId}.webp`)} alt="" className="h-full w-full object-contain mix-blend-multiply" />
                 </div>
                 <div className="min-w-0">
                   <input

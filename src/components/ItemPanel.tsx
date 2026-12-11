@@ -10,6 +10,7 @@ import { useImageUrl } from "@/lib/imageStore";
 import FindPicker from "./FindPicker";
 import { clearances, fitIssues, frontDir, gapLevel, onFloor, throughDoors } from "@/lib/fit";
 import { formatLength } from "@/lib/units";
+import { asset } from "@/lib/asset";
 
 function PictureSection({ item }: { item: Item }) {
   const url = useImageUrl(item.imageId);
@@ -215,7 +216,7 @@ export default function ItemPanel({ item }: { item: Item }) {
         <span className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl bg-[#f7f3ed] text-2xl">
           {def && (def.thumb || !def.hidden) ? (
             // eslint-disable-next-line @next/next/no-img-element
-            <img src={`/thumbs/${def.thumb ?? def.id}.webp`} alt="" className="h-full w-full object-contain mix-blend-multiply" />
+            <img src={asset(`/thumbs/${def.thumb ?? def.id}.webp`)} alt="" className="h-full w-full object-contain mix-blend-multiply" />
           ) : (
             (def?.icon ?? "🪑")
           )}

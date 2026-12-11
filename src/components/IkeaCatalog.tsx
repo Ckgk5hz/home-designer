@@ -6,6 +6,7 @@ import { placeBest, targetRoom } from "@/lib/placeBest";
 import { useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui";
 import { formatLength } from "@/lib/units";
+import { asset } from "@/lib/asset";
 
 const TOTAL_COLOURS = IKEA_PRODUCTS.reduce((n, p) => n + p.variants.length, 0);
 
@@ -136,7 +137,7 @@ function ProductCard({ p, onAdded }: { p: IkeaProduct; onAdded: (msg: string) =>
     <div className="flex flex-col overflow-hidden rounded-xl border border-stone-200 bg-white transition hover:shadow-md">
       <div className="relative flex h-32 items-center justify-center" style={{ background: `color-mix(in srgb, ${variant.hex} 28%, #f7f3ed)` }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={`/thumbs/${p.thumb}.webp`} alt="" loading="lazy" className="h-full w-full object-contain mix-blend-multiply" />
+        <img src={asset(`/thumbs/${p.thumb}.webp`)} alt="" loading="lazy" className="h-full w-full object-contain mix-blend-multiply" />
         <span className="absolute left-2 top-2 rounded bg-[#0058a3] px-1.5 py-0.5 text-[10px] font-bold text-[#ffdb00]">IKEA</span>
       </div>
       <div className="flex flex-1 flex-col gap-1 p-2.5">

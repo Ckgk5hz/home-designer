@@ -29,6 +29,7 @@ import {
 import { useImageTexture } from "@/lib/useImageTexture";
 import { useLit } from "@/lib/useLit";
 import type { Item, PartMaterial } from "@/lib/types";
+import { asset } from "@/lib/asset";
 
 /** The shared material for one part of a piece of furniture. `tint` lightens (+) or darkens (-) it. */
 export function M({
@@ -2778,7 +2779,7 @@ function Scan({
   model: string;
   yaw?: number;
 }) {
-  const { scene } = useGLTF(`/models/${model}.glb`, false, true);
+  const { scene } = useGLTF(asset(`/models/${model}.glb`), false, true);
   const { obj, fit } = useMemo(() => {
     const obj = scene.clone(true);
     obj.rotation.y = yaw;
@@ -2829,7 +2830,7 @@ function ScanPlaceholder({ it }: { it: Item }) {
 }
 
 export function preloadScan(model: string) {
-  useGLTF.preload(`/models/${model}.glb`, false, true);
+  useGLTF.preload(asset(`/models/${model}.glb`), false, true);
 }
 
 /** A classic wing chair (STRANDMON-style): tall back, side wings, rolled arms, splayed legs. */

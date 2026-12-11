@@ -1,0 +1,41 @@
+# Builds a static copy of the planner and publishes it to the gh-pages branch,
+# which GitHub Pages serves at https://ckgk5hz.github.io/home-designer/
+name: Publish to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Pages has no server, so the link-reading API is left out; the app reads links from the URL instead.
+      - run: rm -rf src/app/api
+      - run: npx next build
+        env:
+          GITHUB_PAGES: "1"
+          NEXT_PUBLIC_STATIC: "1"
+          NEXT_PUBLIC_BASE_PATH: /home-designer
+          NEXT_PUBLIC_SITE_URL: https://ckgk5hz.github.io/home-designer
+      - run: touch out/.nojekyll
+      - uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./out
+          publish_branch: gh-pages
+          force_orphan: true
