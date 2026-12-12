@@ -10,7 +10,7 @@ import { useUI } from "@/lib/ui";
 import { formatLength, fromDisplay, toDisplay } from "@/lib/units";
 import { corners, doorSwings, wallName } from "@/lib/fit";
 import type { Room } from "@/lib/types";
-import { asset, fetchImage, STATIC, unfurl } from "@/lib/asset";
+import { asset, fetchImage, normalizeLink, unfurl } from "@/lib/asset";
 
 type Source = { title: string; site?: string; image?: string; url?: string; via?: string; note?: string; ikea?: IkeaProduct };
 
@@ -135,8 +135,8 @@ export default function FurnitureChecker() {
   };
 
   const checkLink = async () => {
-    const url = link.trim();
-    if (!url) return;
+    if (!link.trim()) return;
+    const url = normalizeLink(link);
     setErr(null);
     // An IKEA product link we already know: use the catalogue's exact product and colour.
     const known = ikeaFromUrl(url);
@@ -148,13 +148,12 @@ export default function FurnitureChecker() {
     try {
       const { ok, info } = await unfurl(url);
       if (!ok) {
-        // The shop wouldn't let us read the page: most product links still name the product, so read that.
+        // The shop wouldn't let us read the page. Most product links still name the product, so read
+        // that; if even that is just a code (amazon.com/dp/B0…), still let them check it by typing the size.
         const words = linkWords(url);
-        if (words) {
-          fromText(words, words, { site: hostOf(url), url, note: `${STATIC ? "The online version can't open shop pages" : "Couldn't open the page"}, so this is read from the link itself: check the size` }, null);
-          return;
-        }
-        throw new Error("Couldn't open that page");
+        const site = hostOf(url);
+        fromText(words ?? `${site} product`, words ?? "", { site, url, note: words ? "Couldn't open the page, so this is read from the link itself: check the size" : `${site} wouldn't let us read this page. Pick what it is and type the size from the listing` }, null);
+        return;
       }
       let colour: string | null = null;
       if (info.image) {
