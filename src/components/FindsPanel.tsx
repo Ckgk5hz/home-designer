@@ -7,7 +7,7 @@ import { deleteImage, newImageId, putImage, useImageUrl } from "@/lib/imageStore
 import { useStore } from "@/lib/store";
 import { PLACEABLE_TYPES, dominantColour, guessType, parseSize } from "@/lib/productMatch";
 import type { Find, PlaceAs } from "@/lib/types";
-import { fetchImage, STATIC, unfurl } from "@/lib/asset";
+import { fetchImage, normalizeLink, unfurl } from "@/lib/asset";
 
 const uid = () => Math.random().toString(36).slice(2, 10);
 const CHECKER = "repeating-conic-gradient(#ece8e1 0% 25%, #ffffff 0% 50%) 50% / 14px 14px";
@@ -53,7 +53,7 @@ async function addFromBlob(blob: Blob, meta: Partial<Find> = {}) {
 
 async function addFromLink(link: string) {
   const { ok, info } = await unfurl(link);
-  if (!ok) throw new Error(STATIC ? "The online version can't open shop pages. Save the product picture and upload it instead." : (info.error ?? "Couldn't read that link."));
+  if (!ok) throw new Error("That shop wouldn't let us read the page. Save the product picture and upload it instead.");
   if (!info.image) throw new Error("No picture found on that page. Save the image and upload it instead.");
   const img = await fetchImage(info.image);
   if (!img?.ok) throw new Error((await img?.text()) || "Couldn't download the picture.");
@@ -234,7 +234,7 @@ export default function FindsPanel() {
     if (!value.trim()) return;
     setStatus({ busy: true });
     try {
-      await addFromLink(value.trim());
+      await addFromLink(normalizeLink(value));
       setLink("");
       setStatus(null);
     } catch (e) {
