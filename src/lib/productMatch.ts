@@ -50,6 +50,24 @@ const TYPES: [RegExp, string, string][] = [
 
 export const PLACEABLE_TYPES = [...new Map(TYPES.map(([, id, label]) => [id, label])).entries()].map(([id, label]) => ({ id, label }));
 
+/**
+ * With no type word to go on, the kind of furniture whose usual size is closest to these
+ * measurements (in metres), so a 15" × 38.5" × 15" piece isn't shown as a 7-foot sofa.
+ */
+export function typeBySize(size: { w: number; d: number; h?: number }, defs: (id: string) => { w: number; d: number; h: number } | undefined): string | null {
+  let best: string | null = null;
+  let bestScore = Infinity;
+  const [a, b] = [Math.max(size.w, size.d), Math.min(size.w, size.d)];
+  for (const { id } of PLACEABLE_TYPES) {
+    const d = defs(id);
+    if (!d) continue;
+    const [x, y] = [Math.max(d.w, d.d), Math.min(d.w, d.d)];
+    const score = Math.abs(Math.log(a / x)) + Math.abs(Math.log(b / y)) + (size.h ? Math.abs(Math.log(size.h / d.h)) : 0);
+    if (score < bestScore) [best, bestScore] = [id, score];
+  }
+  return best;
+}
+
 export function guessType(text: string): { id: string; label: string } | null {
   for (const [re, id, label] of TYPES) if (re.test(text)) return { id, label };
   return null;
@@ -82,17 +100,34 @@ export function parseSize(text: string): { w: number; d: number; h?: number } | 
     const b = (+ft[3] * 12 + +(ft[4] ?? 0)) * 0.0254;
     return { w: Math.max(a, b), d: Math.min(a, b) };
   }
-  // Labelled: W 84 x D 35 x H 33, or 84"W x 35"D x 33"H
-  const lab = (k: string) => t.match(new RegExp(`(?:\\b${k}\\s*[:=]?\\s*(${N})\\s*(cm|mm|in|"|inch|inches)?)|(?:(${N})\\s*(cm|mm|in|"|inch|inches)?\\s*${k}\\b)`, "i"));
-  const lw = lab("W");
-  const ld = lab("D") ?? lab("L");
-  const lh = lab("H");
-  const unitOf = (m: RegExpMatchArray | null) => (m?.[2] ?? m?.[4] ?? "").toLowerCase();
-  if (lw && ld) {
-    const u = unitOf(lw) || unitOf(ld) || unitOf(lh) || (/\bcm\b/i.test(t) ? "cm" : "in");
-    const k = u === "cm" ? 0.01 : u === "mm" ? 0.001 : 0.0254;
-    const v = (m: RegExpMatchArray | null) => (m ? num(m[1] ?? m[3]) * k : undefined);
-    return { w: v(lw)!, d: v(ld)!, h: v(lh) };
+  const UNIT = `(cm|mm|in|"|inch|inches)`;
+  const scale = (u: string) => (u === "cm" ? 0.01 : u === "mm" ? 0.001 : 0.0254);
+  const unitIn = (s: string) => (/\bcm\b/i.test(s) ? "cm" : /\bmm\b/i.test(s) ? "mm" : "in");
+  // Number then letter, as Amazon writes it: 38.5"D x 15"W x 15"H. Checked first, because a header
+  // like "D x W x H 38.5"D…" would otherwise read the H of the header as "H 38.5".
+  const after = (k: string) => t.match(new RegExp(`(${N})\\s*${UNIT}?\\s*${k}\\b`, "i"));
+  // Letter then number: W 84 x D 35 x H 33.
+  const before = (k: string) => t.match(new RegExp(`\\b${k}\\s*[:=]?\\s*(${N})\\s*${UNIT}?(?!\\s*${UNIT}?\\s*[LWDH]\\b)`, "i"));
+  for (const read of [after, before]) {
+    const lw = read("W");
+    const ld = read("D") ?? read("L");
+    const lh = read("H");
+    if (lw && ld) {
+      const k = scale(((lw[2] || ld[2] || lh?.[2] || unitIn(t)) as string).toLowerCase().replace(/^(inch|inches|")$/, "in"));
+      const v = (m: RegExpMatchArray | null | undefined) => (m ? num(m[1]) * k : undefined);
+      const [w, d] = [v(lw)!, v(ld)!];
+      // "L" is the long side; with W it means length × width, so the longer one runs side to side.
+      return read("D") ? { w, d, h: v(lh) } : { w: Math.max(w, d), d: Math.min(w, d), h: v(lh) };
+    }
+  }
+  // A header naming the order, then bare numbers: "D x W x H 38.5 x 15 x 15 inches".
+  const hdr = t.match(new RegExp(`\\b([LWDH])\\s*x\\s*([LWDH])(?:\\s*x\\s*([LWDH]))?\\b[^\\d]{0,30}?(${N})\\s*"?\\s*x\\s*(${N})\\s*"?(?:\\s*x\\s*(${N}))?\\s*${UNIT}?`, "i"));
+  if (hdr) {
+    const k = scale(((hdr[7] ?? unitIn(t)) as string).toLowerCase().replace(/^(inch|inches|")$/, "in"));
+    const by: Record<string, number> = {};
+    [hdr[1], hdr[2], hdr[3]].forEach((l, i) => l && hdr[4 + i] && (by[l.toUpperCase()] = num(hdr[4 + i]) * k));
+    const a = by.W, b = by.D ?? by.L;
+    if (a && b) return by.D ? { w: a, d: b, h: by.H } : { w: Math.max(a, b), d: Math.min(a, b), h: by.H };
   }
   // Plain: 89 3/4x37 3/8x32 5/8" or 200 x 90 x 75 cm
   const plain = t.match(new RegExp(`(${N})\\s*"?\\s*x\\s*(${N})\\s*"?(?:\\s*x\\s*(${N}))?\\s*(cm|mm|in(?:ch(?:es)?)?|"|')?`, "i"));
