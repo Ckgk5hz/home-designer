@@ -42,7 +42,8 @@ async function readPublic(url: string): Promise<PageInfo | null> {
       .catch(() => null),
   ]);
   const blocked = (t?: string | null) => !t || /robot check|captcha|enter the characters|access denied|page not found|sorry! something went wrong/i.test(t.slice(0, 2000));
-  const title: string | undefined = meta?.title && !blocked(meta.title) ? meta.title : (text && !blocked(text) ? text.match(/^Title:\s*(.+)$/m)?.[1] : undefined);
+  const generic = (t?: string) => !t || /^(amazon(\.com)?|walmart\.com|temu|wayfair\.com)$/i.test(t.trim());
+  const title: string | undefined = meta?.title && !blocked(meta.title) && !generic(meta.title) ? meta.title : (text && !blocked(text) ? text.match(/^Title:\s*(.+)$/m)?.[1] : undefined);
   const body = text && !blocked(text) ? text.slice(0, 60000) : "";
   if (!title && !body) return null;
   return {

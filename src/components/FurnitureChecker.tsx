@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { furnitureById } from "@/lib/furniture";
 import { colourHex, IKEA_PRODUCTS, ikeaById, matchIkea, type IkeaProduct } from "@/lib/ikeaCatalog";
 import { checkFit, placeBest, targetRoom, type PieceSpec } from "@/lib/placeBest";
-import { dominantColour, guessType, parseSize, PLACEABLE_TYPES } from "@/lib/productMatch";
+import { dominantColour, guessType, parseSize, PLACEABLE_TYPES, typeBySize } from "@/lib/productMatch";
 import { useStore } from "@/lib/store";
 import { useUI } from "@/lib/ui";
 import { formatLength, fromDisplay, toDisplay } from "@/lib/units";
@@ -77,6 +77,7 @@ export default function FurnitureChecker() {
   const [spec, setSpec] = useState<PieceSpec | null>(null);
   const [sizeFrom, setSizeFrom] = useState<"listing" | "ikea" | "typical">("typical");
   const [roomId, setRoomId] = useState<string>("");
+  const [pasted, setPasted] = useState("");
   const [ikeaQ, setIkeaQ] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -117,9 +118,10 @@ export default function FurnitureChecker() {
       return;
     }
     const type = guessType(all);
-    const def = furnitureById(type?.id ?? DEFAULT_TYPE)!;
     const size = parseSize(all);
-    const plausible = size && size.w > def.w * 0.3 && size.w < def.w * 3.5;
+    const def = furnitureById(type?.id ?? (size && typeBySize(size, furnitureById)) ?? DEFAULT_TYPE)!;
+    // A size far off what the type word says is more likely a box or a part than the piece.
+    const plausible = size && (!type || (size.w > def.w * 0.3 && size.w < def.w * 3.5));
     setSrc({ title, ...extra });
     setSpec({
       defId: def.id,
@@ -137,6 +139,7 @@ export default function FurnitureChecker() {
   const checkLink = async () => {
     if (!link.trim()) return;
     const url = normalizeLink(link);
+    setPasted("");
     setErr(null);
     // An IKEA product link we already know: use the catalogue's exact product and colour.
     const known = ikeaFromUrl(url);
@@ -152,7 +155,7 @@ export default function FurnitureChecker() {
         // that; if even that is just a code (amazon.com/dp/B0…), still let them check it by typing the size.
         const words = linkWords(url);
         const site = hostOf(url);
-        fromText(words ?? `${site} product`, words ?? "", { site, url, note: words ? "Couldn't open the page, so this is read from the link itself: check the size" : `${site} wouldn't let us read this page. Pick what it is and type the size from the listing` }, null);
+        fromText(words ?? `${site} product`, words ?? "", { site, url, note: words ? "Couldn't open the page, so this is read from the link itself: check the size" : `${site} wouldn't let us read this page. Paste the measurements from the listing below` }, null);
         return;
       }
       let colour: string | null = null;
@@ -207,6 +210,18 @@ export default function FurnitureChecker() {
 
   if (!req) return null;
   const num = (v: number) => Math.round(toDisplay(v, unit) * 100) / 100;
+  /** Measurements pasted straight from the listing, e.g. Amazon's "38.5"D x 15"W x 15"H". */
+  const pasteSize = (text: string) => {
+    setPasted(text);
+    const size = parseSize(text);
+    if (!spec || !size) return;
+    const typed = guessType(`${spec.name} ${text}`);
+    const defId = sizeFrom === "typical" && !typed ? (typeBySize(size, furnitureById) ?? spec.defId) : spec.defId;
+    setSpec({ ...spec, defId, w: size.w, d: size.d, h: size.h ?? spec.h });
+    setSizeFrom("listing");
+  };
+  const pastedSize = pasted ? parseSize(pasted) : null;
+
   const setDim = (k: "w" | "d" | "h", v: number) => {
     if (!spec || !(v > 0)) return;
     setSpec({ ...spec, [k]: fromDisplay(v, unit) });
@@ -374,6 +389,28 @@ export default function FurnitureChecker() {
                   ))}
                 </div>
               </div>
+
+              {!src?.ikea && (
+                <label className="flex flex-col gap-1 text-xs text-stone-500">
+                  <span>
+                    <b className="font-medium text-stone-700">Paste the measurements from the listing</b> (Amazon: Product details or Measurements)
+                  </span>
+                  <textarea
+                    value={pasted}
+                    onChange={(e) => pasteSize(e.target.value)}
+                    rows={2}
+                    placeholder={'e.g. Item Dimensions D x W x H  38.5"D x 15"W x 15"H'}
+                    className="rounded-lg border border-stone-300 bg-white px-2 py-1.5 text-sm text-stone-800"
+                  />
+                  {pasted && (
+                    <span className={pastedSize ? "text-emerald-700" : "text-amber-700"}>
+                      {pastedSize
+                        ? `Read: ${formatLength(pastedSize.w, unit)} wide × ${formatLength(pastedSize.d, unit)} deep${pastedSize.h ? ` × ${formatLength(pastedSize.h, unit)} high` : ""}`
+                        : "No size found in that yet: paste the line with the numbers, like 38.5\" x 15\" x 15\""}
+                    </span>
+                  )}
+                </label>
+              )}
 
               <label className="flex items-center gap-2 text-sm text-stone-700">
                 Colour
